@@ -1,5 +1,6 @@
 import http.client
 import json
+import re
 import threading
 
 import pytest
@@ -136,6 +137,16 @@ def test_page_carries_a_fresh_nonce_and_strict_csp(client):
     assert headers["Cache-Control"] == "no-store"
     second = client.raw("GET", "/", token=False)[1]["Content-Security-Policy"]
     assert second != csp
+
+
+def test_text_boxes_use_16px_text_on_a_phone(client):
+    _, _, body = client.raw("GET", "/", token=False)
+    page = body.decode()
+    start = page.find("@media (max-width: 860px) {")
+    block = page[start : page.find("\n}\n", start)]
+    assert re.search(r"textarea[^{}]*\{[^}]*font-size:\s*16px", block)
+    assert re.search(r'input\[type="text"\][^{}]*\{[^}]*font-size:\s*16px', block)
+    assert "--t-body: 13px;" in page
 
 
 @pytest.mark.parametrize(

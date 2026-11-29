@@ -254,6 +254,8 @@ textarea:focus, input[type="text"]:focus { outline: none; border-color: var(--k-
   .work { grid-template-columns: 1fr; }
   .side { position: static; max-height: none; }
   .versus { grid-template-columns: 1fr; }
+  /* Safari zooms in on any text box under 16 px, so keep boxes at 16 px on phones. */
+  textarea, input[type="text"] { font-size: 16px; }
 }
 </style>
 </head>
