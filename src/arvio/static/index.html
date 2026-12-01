@@ -634,7 +634,7 @@ function renderBlock(block) {
   if (block.kind === "text") body = textBody(block.text, block.highlight || [], block.mono);
   else if (block.kind === "diff") body = diffBody(block.text);
   else body = h("dl", { class: "fields" }, block.fields.map(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]));
-  if (block.collapsed) return foldPanel({ title, right: "open" }, body);
+  if (block.collapsed) return foldPanel({ title, right: "open", open: !!body.querySelector("mark") }, body); // start open when it holds a highlight so it is found without scrolling
   return panel({ title }, body);
 }
 
@@ -684,6 +684,8 @@ function showItem() {
       S.$answer)));
   renderAnswer();
   window.scrollTo(0, 0);
+  const mark = $app.querySelector(".content mark");
+  if (mark && mark.getBoundingClientRect().bottom > window.innerHeight) mark.scrollIntoView({ block: "center" }); // bring the first highlight into view when it starts below the screen
   document.activeElement && document.activeElement.blur && document.activeElement.blur();
   clockStart();
 }

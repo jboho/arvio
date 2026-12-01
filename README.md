@@ -87,7 +87,6 @@ The inbox and the imported tasks live in `~/.arvio`. The page has an Active and 
 - One labeler per task. arvio writes each label's name but doesn't keep labels apart by it: a second person's label replaces the first one, and items someone else labeled don't show as waiting. There is no agreement score between labelers.
 - Text is shown as plain text, so Markdown stays raw.
 - A highlight must be an exact part of its block's text, spaces and line breaks included. `arvio check` rejects an item whose highlight doesn't match, and then the whole task fails to load, so a project's exporter has to drop or fix a phrase that differs only in spacing.
-- The page doesn't scroll to the highlight. In a long block you may have to scroll to find it, or open a folded block.
 - On a phone, reaching the choices takes a long scroll and the header is cut off.
 - The time estimate uses the card's `seconds_per_item` until you have labeled 3 items in that task.
 - The results show the judge's answer in the judge's own words, with the choice it maps to in brackets, such as "supported (same as Matches)", rather than as one of your choices.

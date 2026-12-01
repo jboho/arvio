@@ -149,6 +149,21 @@ def test_text_boxes_use_16px_text_on_a_phone(client):
     assert "--t-body: 13px;" in page
 
 
+def test_item_page_brings_the_first_highlight_into_view(client):
+    _, _, body = client.raw("GET", "/", token=False)
+    page = body.decode()
+    start = page.find("function showItem()")
+    show = page[start : page.find("function updateProgress", start)]
+    top = show.find("window.scrollTo(0, 0);")
+    after = show[top:]
+    assert re.search(r"querySelector\([^)]*mark", after)
+    assert re.search(r"(mark && mark\.|mark\?\.)getBoundingClientRect", after)
+    assert "scrollIntoView" in after
+    block_start = page.find("function renderBlock(")
+    block = page[block_start : page.find("function textBody(", block_start)]
+    assert re.search(r"open:\s*!!body\.querySelector\(\"mark\"\)", block)
+
+
 @pytest.mark.parametrize(
     "headers",
     [
