@@ -84,12 +84,12 @@ without
 is an error.
 .RE
 .TP
-.BI "arvio remove " DIR
-Take
-.I DIR
-off your inbox.
+.BI "arvio remove " NAME_OR_DIR
+Take a task off your inbox.
+.I NAME_OR_DIR
+is the path of a folder in your inbox, or the name of an imported task.
 The folder's files stay.
-Exits 1 if the folder was not in the inbox.
+Exits 1 if the task is not in your inbox.
 .TP
 .BI "arvio archive " NAME_OR_DIR
 Move a task to the archived list.

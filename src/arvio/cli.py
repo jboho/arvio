@@ -115,14 +115,14 @@ def cmd_unarchive(args: argparse.Namespace) -> int:
 
 
 def cmd_remove(args: argparse.Namespace) -> int:
-    folder = Path(args.dir).expanduser().resolve()
     try:
-        removed = unregister(folder)
-    except (StoreError, OSError) as e:
+        folder = library.resolve_registered(args.target)
+        unregister(folder)
+    except (library.LibraryError, StoreError, OSError) as e:
         print(f"arvio: {e}", file=sys.stderr)
         return 1
-    print(f"removed: {folder}" if removed else f"not in your inbox: {folder}")
-    return 0 if removed else 1
+    print(f"removed: {folder}")
+    return 0
 
 
 def cmd_status(args: argparse.Namespace) -> int:
@@ -286,8 +286,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--name", metavar="NAME", help="the copy's folder name (with --import)"
     )
     p.set_defaults(run=cmd_add)
-    p = sub.add_parser("remove", help="take a task folder off your inbox")
-    p.add_argument("dir", type=Path, metavar="DIR")
+    p = sub.add_parser("remove", help="take a task off your inbox")
+    p.add_argument("target", metavar="NAME_OR_DIR")
     p.set_defaults(run=cmd_remove)
     p = sub.add_parser("archive", help="move a task to the archived list")
     p.add_argument("target", metavar="NAME_OR_DIR")
