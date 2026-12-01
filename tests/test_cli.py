@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from conftest import finish_task, read_items, write_lines
 
-from arvio import server
+from arvio import library, server
 from arvio.cli import GUIDE_URL, main
 from arvio.store import read_registry
 from arvio.task import load_task
@@ -292,6 +292,40 @@ def test_serving_still_works_when_every_task_is_archived(task_dir, monkeypatch):
 
 
 PAGE_FILES = {"man1/arvio.1": "arvio.1", "man5/arvio-task.5": "arvio-task.5"}
+
+
+def test_report_and_labels_take_an_imported_task_by_name(
+    task_dir, data_dir, tmp_path, monkeypatch, capsys
+):
+    library.import_task(task_dir, "hello")
+    copy = library.tasks_root() / "hello"
+    finish_task(copy)
+    monkeypatch.chdir(tmp_path)
+
+    assert main(["labels", "hello"]) == 0
+    assert len(capsys.readouterr().out.splitlines()) == 12
+
+    code = main(["report", "hello", "--json"])
+    assert code in (0, 2)
+    out = capsys.readouterr().out
+    assert '"labeled": 12' in out
+    assert (copy / "report.md").is_file()
+
+
+def test_a_folder_comes_before_an_imported_task_of_the_same_name(
+    task_dir, tmp_path, monkeypatch, capsys
+):
+    library.import_task(task_dir, "task")
+    finish_task(task_dir)
+    monkeypatch.chdir(tmp_path)
+    assert main(["labels", "task"]) == 0
+    assert len(capsys.readouterr().out.splitlines()) == 12
+
+
+def test_report_of_an_unknown_name_still_fails(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert main(["report", "nope"]) == 1
+    assert main(["labels", "../nope"]) == 1
 
 
 def packaged(filename):

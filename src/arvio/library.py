@@ -95,6 +95,23 @@ def unfinished_reason(folder: Path) -> str | None:
     return "labels are not locked yet; finish the session first"
 
 
+def task_folder(target: str) -> Path:
+    """The task folder a path or an imported task's name points at.
+
+    A path that exists is used as is, so a folder works as before. Otherwise a
+    name that matches NAME_RE and is a folder in arvio's own tasks folder is
+    taken, so an imported task is found by its name. Checking NAME_RE stops a
+    name such as ``../x`` from reaching outside the tasks folder; when nothing
+    matches the path is returned, so the usual "not a folder" error still shows.
+    """
+    path = Path(target).expanduser()
+    if path.exists():
+        return path
+    if NAME_RE.fullmatch(target) and (tasks_root() / target).is_dir():
+        return tasks_root() / target
+    return path
+
+
 def resolve_registered(target: str) -> Path:
     """The registered task folder a path or a library name points at."""
     entries = read_registry()
