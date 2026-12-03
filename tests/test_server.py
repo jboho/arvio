@@ -149,6 +149,25 @@ def test_text_boxes_use_16px_text_on_a_phone(client):
     assert "--t-body: 13px;" in page
 
 
+def test_item_page_brings_the_first_highlight_into_view(client):
+    _, _, body = client.raw("GET", "/", token=False)
+    page = body.decode()
+    start = page.find("function showItem()")
+    show = page[start : page.find("function updateProgress", start)]
+    # Exact lines, so a version that always scrolls, or that fails on an item
+    # with no highlight, does not pass.
+    find = 'const mark = $app.querySelector(".content mark");'
+    scroll = (
+        "if (mark && mark.getBoundingClientRect().bottom > window.innerHeight)"
+        ' mark.scrollIntoView({ block: "center" });'
+    )
+    top = show.find("window.scrollTo(0, 0);")
+    assert -1 < top < show.find(find) < show.find(scroll)
+    block_start = page.find("function renderBlock(")
+    block = page[block_start : page.find("function textBody(", block_start)]
+    assert 'open: !!body.querySelector("mark")' in block
+
+
 @pytest.mark.parametrize(
     "headers",
     [

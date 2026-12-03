@@ -86,7 +86,6 @@ The inbox and the imported tasks live in `~/.arvio`. The page has an Active and 
 - Windows isn't supported: arvio locks files with `fcntl`, which Windows doesn't have.
 - One labeler per task. arvio writes each label's name but doesn't keep labels apart by it: a second person's label replaces the first one, and items someone else labeled don't show as waiting. There is no agreement score between labelers.
 - Text is shown as plain text, so Markdown stays raw.
-- The page doesn't scroll to the highlight. In a long block you may have to scroll to find it, or open a folded block.
 - On a phone, reaching the choices takes a long scroll and the header is cut off.
 - The time estimate uses the card's `seconds_per_item` until you have labeled 3 items in that task.
 - The results show the judge's answer in the judge's own words, with the choice it maps to in brackets, such as "supported (same as Matches)", rather than as one of your choices.
