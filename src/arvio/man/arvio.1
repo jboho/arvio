@@ -124,17 +124,16 @@ Problems go to standard error and name the file, plus the line in the two JSONL 
 Warnings do not change the exit status.
 .TP
 .BI "arvio report " NAME_OR_DIR " \fR[\fB\-\-by " META_KEY "\fR] [\fB\-\-json\fR]"
-Compare your labels with the judge's answers for the task at
-.BR NAME_OR_DIR ,
-a task folder or the name of a task imported with
-.BR \-\-import .
+Compare your labels with the judge's answers.
+.I NAME_OR_DIR
+is a task folder, or the name of a task imported with
+.BR \-\-import ;
+a folder by that name in the current directory comes first.
 Write
 .I report.md
 and
 .I report.json
-into
-.BR NAME_OR_DIR ,
-and print the Markdown report.
+into the task's folder, and print the Markdown report.
 .RS
 .TP
 .BI \-\-by " META_KEY"
@@ -158,7 +157,7 @@ and Cohen's kappa with a 95% range from 1,000 bootstrap resamples (seed 42, so t
 .TP
 .BI "arvio labels " NAME_OR_DIR
 Print the current label for each labeled item of the task at
-.BR NAME_OR_DIR ,
+.IR NAME_OR_DIR ,
 a task folder or the name of a task imported with
 .BR \-\-import ,
 as one JSON object per line, in the order of

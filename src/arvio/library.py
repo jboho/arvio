@@ -96,14 +96,9 @@ def unfinished_reason(folder: Path) -> str | None:
 
 
 def task_folder(target: str) -> Path:
-    """The task folder a path or an imported task's name points at.
-
-    A path that exists is used as is, so a folder works as before. Otherwise a
-    name that matches NAME_RE and is a folder in arvio's own tasks folder is
-    taken, so an imported task is found by its name. Checking NAME_RE stops a
-    name such as ``../x`` from reaching outside the tasks folder; when nothing
-    matches the path is returned, so the usual "not a folder" error still shows.
-    """
+    """The task folder a path or an imported task's name points at; a path that
+    exists comes first. NAME_RE keeps a name such as ``../x`` inside the tasks
+    folder, and with no match the path comes back, so the usual error shows."""
     path = Path(target).expanduser()
     if path.exists():
         return path

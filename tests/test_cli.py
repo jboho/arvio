@@ -307,8 +307,7 @@ def test_report_and_labels_take_an_imported_task_by_name(
 
     code = main(["report", "hello", "--json"])
     assert code in (0, 2)
-    out = capsys.readouterr().out
-    assert '"labeled": 12' in out
+    assert json.loads(capsys.readouterr().out)["labeled"] == 12
     assert (copy / "report.md").is_file()
 
 
@@ -325,6 +324,19 @@ def test_a_folder_comes_before_an_imported_task_of_the_same_name(
 def test_report_of_an_unknown_name_still_fails(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     assert main(["report", "nope"]) == 1
+    assert main(["labels", "../nope"]) == 1
+
+
+def test_a_name_cannot_reach_outside_the_tasks_folder(
+    task_dir, data_dir, tmp_path, monkeypatch
+):
+    # tasks_root() / "../nope" would be this folder, so only the name check
+    # keeps it out. "tasks/.." resolves only when tasks/ exists.
+    library.tasks_root().mkdir(parents=True)
+    outside = data_dir / "nope"
+    shutil.copytree(task_dir, outside)
+    finish_task(outside)
+    monkeypatch.chdir(tmp_path)
     assert main(["labels", "../nope"]) == 1
 
 
