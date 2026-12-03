@@ -533,3 +533,20 @@ def test_highlight_still_matches_letter_for_letter(task_dir):
     write_lines(task_dir / "items.jsonl", rows)
     found = errors(task_dir)
     assert any("'Platform 4' is not in the block's text" in e for e in found), found
+
+
+def test_a_highlight_found_as_it_is_stays_as_it_is(task_dir):
+    rows = read_items(task_dir)
+    rows[0]["display"][0]["highlight"] = ["platform 4", " "]
+    write_lines(task_dir / "items.jsonl", rows)
+    task, problems = check_task(task_dir)
+    assert problems == []
+    assert task.item(rows[0]["id"]).display[0]["highlight"] == ["platform 4", " "]
+
+
+def test_a_highlight_of_only_spaces_not_in_the_text_is_an_error(task_dir):
+    rows = read_items(task_dir)
+    rows[0]["display"][0]["highlight"] = ["\n"]
+    write_lines(task_dir / "items.jsonl", rows)
+    found = errors(task_dir)
+    assert any("is not in the block's text" in e for e in found), found
