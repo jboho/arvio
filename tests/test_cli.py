@@ -158,7 +158,31 @@ def test_remove(task_dir, capsys):
     main(["add", str(task_dir)])
     assert main(["remove", str(task_dir)]) == 0
     assert main(["remove", str(task_dir)]) == 1
-    assert "not in your inbox" in capsys.readouterr().out
+    assert "arvio: not in your inbox" in capsys.readouterr().err
+
+
+def test_remove_takes_an_imported_task_by_name(task_dir, capsys):
+    main(["add", "--import", "--name", "hello", str(task_dir)])
+    capsys.readouterr()
+    folder = Path(read_registry()[0]["dir"]).resolve()
+    assert main(["remove", "hello"]) == 0
+    assert capsys.readouterr().out == f"removed: {folder}\n"
+    assert read_registry() == []
+    assert (folder / "task.toml").is_file()
+    assert main(["remove", "hello"]) == 1
+    assert "arvio: not in your inbox: hello" in capsys.readouterr().err
+
+
+def test_remove_fails_when_the_entry_goes_before_it_is_taken_off(
+    task_dir, capsys, monkeypatch
+):
+    main(["add", str(task_dir)])
+    capsys.readouterr()
+    monkeypatch.setattr("arvio.cli.unregister", lambda folder: False)
+    assert main(["remove", str(task_dir)]) == 1
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert f"arvio: not in your inbox: {task_dir}" in err
 
 
 def test_labels_prints_the_current_label_per_item(task_dir, capsys):
