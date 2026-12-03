@@ -123,15 +123,17 @@ Problems go to standard error and name the file, plus the line in the two JSONL 
 .IR task.toml .
 Warnings do not change the exit status.
 .TP
-.BI "arvio report " DIR " \fR[\fB\-\-by " META_KEY "\fR] [\fB\-\-json\fR]"
+.BI "arvio report " NAME_OR_DIR " \fR[\fB\-\-by " META_KEY "\fR] [\fB\-\-json\fR]"
 Compare your labels with the judge's answers.
+.I NAME_OR_DIR
+is a task folder, or the name of a task imported with
+.BR \-\-import ;
+a folder by that name in the current directory comes first.
 Write
 .I report.md
 and
 .I report.json
-into
-.IR DIR ,
-and print the Markdown report.
+into the task's folder, and print the Markdown report.
 .RS
 .TP
 .BI \-\-by " META_KEY"
@@ -153,8 +155,12 @@ If the task card has an
 section, it also shows how many labels agree with the judge, with a 95% Wilson range,
 and Cohen's kappa with a 95% range from 1,000 bootstrap resamples (seed 42, so the same labels give the same range).
 .TP
-.BI "arvio labels " DIR
-Print the current label for each labeled item as one JSON object per line, in the order of
+.BI "arvio labels " NAME_OR_DIR
+Print the current label for each labeled item of the task at
+.IR NAME_OR_DIR ,
+a task folder or the name of a task imported with
+.BR \-\-import ,
+as one JSON object per line, in the order of
 .IR items.jsonl .
 Each line is the label row without its
 .B kind

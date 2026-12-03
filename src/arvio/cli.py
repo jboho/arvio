@@ -174,7 +174,7 @@ def cmd_status(args: argparse.Namespace) -> int:
 
 
 def cmd_report(args: argparse.Namespace) -> int:
-    task, problems = check_task(args.dir)
+    task, problems = check_task(library.task_folder(args.target))
     _print_problems(problems)
     if task is None:
         print("no report: fix the errors above first", file=sys.stderr)
@@ -194,7 +194,7 @@ def cmd_report(args: argparse.Namespace) -> int:
 
 
 def cmd_labels(args: argparse.Namespace) -> int:
-    task, problems = check_task(args.dir)
+    task, problems = check_task(library.task_folder(args.target))
     _print_problems(problems)
     if task is None:
         print("no labels: fix the errors above first", file=sys.stderr)
@@ -314,7 +314,7 @@ def build_parser() -> argparse.ArgumentParser:
         "report",
         help="compare your labels with the judge; exits 2 if the card's gate fails",
     )
-    p.add_argument("dir", type=Path, metavar="DIR")
+    p.add_argument("target", metavar="NAME_OR_DIR")
     p.add_argument("--by", metavar="META_KEY", help="also break it down by this key")
     p.add_argument("--json", action="store_true", help="print report.json instead")
     p.set_defaults(run=cmd_report)
@@ -322,7 +322,7 @@ def build_parser() -> argparse.ArgumentParser:
         "labels",
         help="print the current label per item as JSON lines; exits 1 on any error",
     )
-    p.add_argument("dir", type=Path, metavar="DIR")
+    p.add_argument("target", metavar="NAME_OR_DIR")
     p.set_defaults(run=cmd_labels)
     p = sub.add_parser(
         "man", help="show arvio's man pages, or copy them where man looks"
