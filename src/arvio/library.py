@@ -95,6 +95,18 @@ def unfinished_reason(folder: Path) -> str | None:
     return "labels are not locked yet; finish the session first"
 
 
+def task_folder(target: str) -> Path:
+    """The task folder a path or an imported task's name points at; a path that
+    exists comes first. NAME_RE keeps a name such as ``../x`` inside the tasks
+    folder, and with no match the path comes back, so the usual error shows."""
+    path = Path(target).expanduser()
+    if path.exists():
+        return path
+    if NAME_RE.fullmatch(target) and (tasks_root() / target).is_dir():
+        return tasks_root() / target
+    return path
+
+
 def resolve_registered(target: str) -> Path:
     """The registered task folder a path or a library name points at."""
     entries = read_registry()

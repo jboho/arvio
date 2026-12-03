@@ -111,7 +111,7 @@ Display blocks:
 
 | Kind | Keys |
 |---|---|
-| `text` | `text`; optional `title`, `mono` (bool), `highlight` (list of exact substrings of `text`), `collapsed` (bool) |
+| `text` | `text`; optional `title`, `mono` (bool), `highlight` (list of phrases of `text`; letters must match, spaces and line breaks may differ), `collapsed` (bool) |
 | `diff` | `text` (a unified diff); optional `title`, `collapsed` |
 | `fields` | `fields` (list of `[label, value]` string pairs); optional `title`, `collapsed` |
 
@@ -136,7 +136,7 @@ arvio appends one line per event and syncs it to disk before answering the page.
 
 **How to read it:** go through the lines in order and keep only rows whose `task_version` matches the current card. For each item, the latest `label` row wins. A `reveal` row locks those of the items it names that have a label by then: the labeler saw the judge's answer, so arvio refuses any later label for them under the same version. An item a reveal names before it has a label stays open.
 
-You don't have to write that reader yourself. `arvio labels DIR` applies the rule and prints one JSON line per labeled item, in `items.jsonl` order: the `label` row without its `kind`, plus `"locked": true` once the item is revealed. It exits 1 and prints nothing when the task has an error, so a script never reads a half-checked log.
+You don't have to write that reader yourself. `arvio labels NAME_OR_DIR` applies the rule and prints one JSON line per labeled item, in `items.jsonl` order: the `label` row without its `kind`, plus `"locked": true` once the item is revealed. `NAME_OR_DIR` is the task folder, or the name of a task imported with `--import` (a path that exists wins, otherwise the name is looked up in arvio's own tasks folder). It exits 1 and prints nothing when the task has an error, so a script never reads a half-checked log.
 
 `arvio check` also warns, without failing, when a label comes after its item's reveal (it is ignored), when a reveal names an item with no label, when an item changed after it was labeled, and when an item's id contains one of its `meta` or `judge` values.
 
@@ -144,7 +144,7 @@ A last line with no newline that doesn't parse is a write that was cut short (or
 
 ## The inbox
 
-`arvio add DIR` checks a task folder and records its absolute path in `$ARVIO_DATA_DIR/tasks.json` (default `~/.arvio`). `arvio remove DIR` takes it off; the task's files stay. The registry holds paths only, never items or labels.
+`arvio add DIR` checks a task folder and records its absolute path in `$ARVIO_DATA_DIR/tasks.json` (default `~/.arvio`). `arvio remove TARGET` takes it off, where TARGET is the folder's path or a library name; the task's files stay. The registry holds paths only, never items or labels.
 
 `arvio add --import DIR [--name NAME]` is the same, but arvio first copies `task.toml` and `items.jsonl` into its own folder, `$ARVIO_DATA_DIR/tasks/NAME` (NAME is the folder's name unless you pass `--name`; 1-64 of `a-z 0-9 . _ -`, starting with a letter or digit), and adds that copy. Labels are written there, so they no longer depend on the project's checkout. The project's `labels.jsonl` is never copied. Running the import again replaces the card and items and keeps the labels; it is refused, and nothing changes, if the labels would then name an item that is gone, or if a page has the folder open.
 
@@ -164,7 +164,7 @@ Each registry entry can carry `"archived": true`. `arvio archive TARGET` sets it
 
 ## arvio report
 
-`arvio report DIR [--by META_KEY] [--json]` reads the current labels (the latest per item under the current card) and writes `report.md` and `report.json` into the task folder, each by temp file and rename.
+`arvio report NAME_OR_DIR [--by META_KEY] [--json]` reads the current labels (the latest per item under the current card) and writes `report.md` and `report.json` into the task folder, each by temp file and rename. `NAME_OR_DIR` is the task folder, or the name of a task imported with `--import` (a path that exists wins, otherwise the name is looked up in arvio's own tasks folder).
 
 - Counts per choice and the share of "can't tell".
 - With `[agreement]`: how many labels agree with the judge, with a 95% Wilson range; Cohen's kappa with a 95% range from 1,000 bootstrap resamples (seed 42, so the same labels give the same range); and a table of the judge's answers against yours. Kappa is not defined when the judge gave only one answer across the compared items. "Can't tell" labels and items with no judge answer are counted but never compared.

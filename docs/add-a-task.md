@@ -118,10 +118,10 @@ my-task/items.jsonl:3: error: not valid JSON: Illegal trailing comma before end 
 ### "highlight ... is not in the block's text"
 
 ```
-my-task/items.jsonl:1: error: display 1 highlight: 'platform  4' is not in the block's text
+my-task/items.jsonl:1: error: display 1 highlight: 'Platform 4' is not in the block's text
 ```
 
-**What it means:** a `highlight` marks a part of a text to show in color, and it must match that text exactly, letter for letter. Here the highlight has two spaces where the text has one. Line breaks and capital letters count too.
+**What it means:** a `highlight` marks a part of a text to show in color. Its letters must match the text, though spaces and line breaks may differ. Here the highlight's capital P is not in the text, so it can't be found. A word with a different capital letter, or a word that isn't in the text at all, fails.
 
 **Fix:** copy the phrase straight from the item's text into `highlight`. If your project made the highlight, have it drop any phrase it can't find word for word, so one bad item doesn't block the whole task.
 

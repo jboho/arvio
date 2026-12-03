@@ -115,14 +115,19 @@ def cmd_unarchive(args: argparse.Namespace) -> int:
 
 
 def cmd_remove(args: argparse.Namespace) -> int:
-    folder = Path(args.dir).expanduser().resolve()
     try:
+        folder = library.resolve_registered(args.target)
         removed = unregister(folder)
-    except (StoreError, OSError) as e:
+    except (library.LibraryError, StoreError, OSError) as e:
         print(f"arvio: {e}", file=sys.stderr)
         return 1
-    print(f"removed: {folder}" if removed else f"not in your inbox: {folder}")
-    return 0 if removed else 1
+    # The lookup reads the registry unlocked, so another writer can take the
+    # entry off before unregister runs.
+    if not removed:
+        print(f"arvio: not in your inbox: {args.target}", file=sys.stderr)
+        return 1
+    print(f"removed: {folder}")
+    return 0
 
 
 def cmd_status(args: argparse.Namespace) -> int:
@@ -169,7 +174,7 @@ def cmd_status(args: argparse.Namespace) -> int:
 
 
 def cmd_report(args: argparse.Namespace) -> int:
-    task, problems = check_task(args.dir)
+    task, problems = check_task(library.task_folder(args.target))
     _print_problems(problems)
     if task is None:
         print("no report: fix the errors above first", file=sys.stderr)
@@ -189,7 +194,7 @@ def cmd_report(args: argparse.Namespace) -> int:
 
 
 def cmd_labels(args: argparse.Namespace) -> int:
-    task, problems = check_task(args.dir)
+    task, problems = check_task(library.task_folder(args.target))
     _print_problems(problems)
     if task is None:
         print("no labels: fix the errors above first", file=sys.stderr)
@@ -286,8 +291,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--name", metavar="NAME", help="the copy's folder name (with --import)"
     )
     p.set_defaults(run=cmd_add)
-    p = sub.add_parser("remove", help="take a task folder off your inbox")
-    p.add_argument("dir", type=Path, metavar="DIR")
+    p = sub.add_parser("remove", help="take a task off your inbox")
+    p.add_argument("target", metavar="NAME_OR_DIR")
     p.set_defaults(run=cmd_remove)
     p = sub.add_parser("archive", help="move a task to the archived list")
     p.add_argument("target", metavar="NAME_OR_DIR")
@@ -309,7 +314,7 @@ def build_parser() -> argparse.ArgumentParser:
         "report",
         help="compare your labels with the judge; exits 2 if the card's gate fails",
     )
-    p.add_argument("dir", type=Path, metavar="DIR")
+    p.add_argument("target", metavar="NAME_OR_DIR")
     p.add_argument("--by", metavar="META_KEY", help="also break it down by this key")
     p.add_argument("--json", action="store_true", help="print report.json instead")
     p.set_defaults(run=cmd_report)
@@ -317,7 +322,7 @@ def build_parser() -> argparse.ArgumentParser:
         "labels",
         help="print the current label per item as JSON lines; exits 1 on any error",
     )
-    p.add_argument("dir", type=Path, metavar="DIR")
+    p.add_argument("target", metavar="NAME_OR_DIR")
     p.set_defaults(run=cmd_labels)
     p = sub.add_parser(
         "man", help="show arvio's man pages, or copy them where man looks"

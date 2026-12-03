@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from conftest import finish_task, read_items, write_lines
 
-from arvio import server
+from arvio import library, server
 from arvio.cli import GUIDE_URL, main
 from arvio.store import read_registry
 from arvio.task import load_task
@@ -158,7 +158,31 @@ def test_remove(task_dir, capsys):
     main(["add", str(task_dir)])
     assert main(["remove", str(task_dir)]) == 0
     assert main(["remove", str(task_dir)]) == 1
-    assert "not in your inbox" in capsys.readouterr().out
+    assert "arvio: not in your inbox" in capsys.readouterr().err
+
+
+def test_remove_takes_an_imported_task_by_name(task_dir, capsys):
+    main(["add", "--import", "--name", "hello", str(task_dir)])
+    capsys.readouterr()
+    folder = Path(read_registry()[0]["dir"]).resolve()
+    assert main(["remove", "hello"]) == 0
+    assert capsys.readouterr().out == f"removed: {folder}\n"
+    assert read_registry() == []
+    assert (folder / "task.toml").is_file()
+    assert main(["remove", "hello"]) == 1
+    assert "arvio: not in your inbox: hello" in capsys.readouterr().err
+
+
+def test_remove_fails_when_the_entry_goes_before_it_is_taken_off(
+    task_dir, capsys, monkeypatch
+):
+    main(["add", str(task_dir)])
+    capsys.readouterr()
+    monkeypatch.setattr("arvio.cli.unregister", lambda folder: False)
+    assert main(["remove", str(task_dir)]) == 1
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert f"arvio: not in your inbox: {task_dir}" in err
 
 
 def test_labels_prints_the_current_label_per_item(task_dir, capsys):
@@ -292,6 +316,52 @@ def test_serving_still_works_when_every_task_is_archived(task_dir, monkeypatch):
 
 
 PAGE_FILES = {"man1/arvio.1": "arvio.1", "man5/arvio-task.5": "arvio-task.5"}
+
+
+def test_report_and_labels_take_an_imported_task_by_name(
+    task_dir, data_dir, tmp_path, monkeypatch, capsys
+):
+    library.import_task(task_dir, "hello")
+    copy = library.tasks_root() / "hello"
+    finish_task(copy)
+    monkeypatch.chdir(tmp_path)
+
+    assert main(["labels", "hello"]) == 0
+    assert len(capsys.readouterr().out.splitlines()) == 12
+
+    code = main(["report", "hello", "--json"])
+    assert code in (0, 2)
+    assert json.loads(capsys.readouterr().out)["labeled"] == 12
+    assert (copy / "report.md").is_file()
+
+
+def test_a_folder_comes_before_an_imported_task_of_the_same_name(
+    task_dir, tmp_path, monkeypatch, capsys
+):
+    library.import_task(task_dir, "task")
+    finish_task(task_dir)
+    monkeypatch.chdir(tmp_path)
+    assert main(["labels", "task"]) == 0
+    assert len(capsys.readouterr().out.splitlines()) == 12
+
+
+def test_report_of_an_unknown_name_still_fails(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert main(["report", "nope"]) == 1
+    assert main(["labels", "../nope"]) == 1
+
+
+def test_a_name_cannot_reach_outside_the_tasks_folder(
+    task_dir, data_dir, tmp_path, monkeypatch
+):
+    # tasks_root() / "../nope" would be this folder, so only the name check
+    # keeps it out. "tasks/.." resolves only when tasks/ exists.
+    library.tasks_root().mkdir(parents=True)
+    outside = data_dir / "nope"
+    shutil.copytree(task_dir, outside)
+    finish_task(outside)
+    monkeypatch.chdir(tmp_path)
+    assert main(["labels", "../nope"]) == 1
 
 
 def packaged(filename):

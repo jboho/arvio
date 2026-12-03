@@ -756,9 +756,20 @@ def _block_errors(block: Any, i: int) -> list[str]:
     b = _shape(errs, block, where, BLOCK_SCHEMAS[kind])
     if b is None:
         return errs
-    for h in b.get("highlight", []):
-        if not h or h not in b["text"]:
+    highlight = b.get("highlight", [])
+    for j, h in enumerate(highlight):
+        if h and h in b["text"]:
+            continue
+        # Letters and capitals must match; any run of spaces and line breaks
+        # between the words may differ, so look for the same words in the text
+        # and, when found, replace this highlight with the text's own words.
+        # One with no words (empty, or only spaces) has nothing to look for.
+        words = h.split()
+        match = words and re.search(r"\s+".join(re.escape(w) for w in words), b["text"])
+        if not match:
             errs.append(f"{where} highlight: '{h[:40]}' is not in the block's text")
+        else:
+            highlight[j] = match.group(0)
     if kind == "fields":
         pairs = b["fields"]
         if not all(

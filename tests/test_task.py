@@ -511,3 +511,42 @@ def test_short_values_inside_a_hash_id_do_not_warn(task_dir, item_id, meta):
     rows[0].update(id=item_id, meta=meta)
     write_lines(task_dir / "items.jsonl", rows)
     assert warnings(task_dir) == []
+
+
+def test_highlight_may_differ_from_the_text_in_spacing(task_dir):
+    rows = read_items(task_dir)
+    block = rows[0]["display"][0]
+    block["text"] = block["text"].replace("platform 4", "platform\n4")
+    block["highlight"] = ["platform  4", "Elm\n Road"]
+    write_lines(task_dir / "items.jsonl", rows)
+    task, problems = check_task(task_dir)
+    assert problems == []
+    assert task.item(rows[0]["id"]).display[0]["highlight"] == [
+        "platform\n4",
+        "Elm Road",
+    ]
+
+
+def test_highlight_still_matches_letter_for_letter(task_dir):
+    rows = read_items(task_dir)
+    rows[0]["display"][0]["highlight"] = ["Platform 4"]
+    write_lines(task_dir / "items.jsonl", rows)
+    found = errors(task_dir)
+    assert any("'Platform 4' is not in the block's text" in e for e in found), found
+
+
+def test_a_highlight_found_as_it_is_stays_as_it_is(task_dir):
+    rows = read_items(task_dir)
+    rows[0]["display"][0]["highlight"] = ["platform 4", " "]
+    write_lines(task_dir / "items.jsonl", rows)
+    task, problems = check_task(task_dir)
+    assert problems == []
+    assert task.item(rows[0]["id"]).display[0]["highlight"] == ["platform 4", " "]
+
+
+def test_a_highlight_of_only_spaces_not_in_the_text_is_an_error(task_dir):
+    rows = read_items(task_dir)
+    rows[0]["display"][0]["highlight"] = ["\n"]
+    write_lines(task_dir / "items.jsonl", rows)
+    found = errors(task_dir)
+    assert any("is not in the block's text" in e for e in found), found
