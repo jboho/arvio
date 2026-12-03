@@ -117,9 +117,14 @@ def cmd_unarchive(args: argparse.Namespace) -> int:
 def cmd_remove(args: argparse.Namespace) -> int:
     try:
         folder = library.resolve_registered(args.target)
-        unregister(folder)
+        removed = unregister(folder)
     except (library.LibraryError, StoreError, OSError) as e:
         print(f"arvio: {e}", file=sys.stderr)
+        return 1
+    # The lookup reads the registry unlocked, so another writer can take the
+    # entry off before unregister runs.
+    if not removed:
+        print(f"arvio: not in your inbox: {args.target}", file=sys.stderr)
         return 1
     print(f"removed: {folder}")
     return 0

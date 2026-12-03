@@ -173,6 +173,18 @@ def test_remove_takes_an_imported_task_by_name(task_dir, capsys):
     assert "arvio: not in your inbox: hello" in capsys.readouterr().err
 
 
+def test_remove_fails_when_the_entry_goes_before_it_is_taken_off(
+    task_dir, capsys, monkeypatch
+):
+    main(["add", str(task_dir)])
+    capsys.readouterr()
+    monkeypatch.setattr("arvio.cli.unregister", lambda folder: False)
+    assert main(["remove", str(task_dir)]) == 1
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert f"arvio: not in your inbox: {task_dir}" in err
+
+
 def test_labels_prints_the_current_label_per_item(task_dir, capsys):
     task = load_task(task_dir)
     first, second, third = (item.id for item in task.items[:3])
