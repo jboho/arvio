@@ -154,14 +154,18 @@ def test_item_page_brings_the_first_highlight_into_view(client):
     page = body.decode()
     start = page.find("function showItem()")
     show = page[start : page.find("function updateProgress", start)]
+    # Exact lines, so a version that always scrolls, or that fails on an item
+    # with no highlight, does not pass.
+    find = 'const mark = $app.querySelector(".content mark");'
+    scroll = (
+        "if (mark && mark.getBoundingClientRect().bottom > window.innerHeight)"
+        ' mark.scrollIntoView({ block: "center" });'
+    )
     top = show.find("window.scrollTo(0, 0);")
-    after = show[top:]
-    assert re.search(r"querySelector\([^)]*mark", after)
-    assert re.search(r"(mark && mark\.|mark\?\.)getBoundingClientRect", after)
-    assert "scrollIntoView" in after
+    assert -1 < top < show.find(find) < show.find(scroll)
     block_start = page.find("function renderBlock(")
     block = page[block_start : page.find("function textBody(", block_start)]
-    assert re.search(r"open:\s*!!body\.querySelector\(\"mark\"\)", block)
+    assert 'open: !!body.querySelector("mark")' in block
 
 
 @pytest.mark.parametrize(
