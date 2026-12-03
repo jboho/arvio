@@ -111,7 +111,7 @@ Display blocks:
 
 | Kind | Keys |
 |---|---|
-| `text` | `text`; optional `title`, `mono` (bool), `highlight` (list of exact substrings of `text`), `collapsed` (bool) |
+| `text` | `text`; optional `title`, `mono` (bool), `highlight` (list of phrases of `text`; letters must match, spaces and line breaks may differ), `collapsed` (bool) |
 | `diff` | `text` (a unified diff); optional `title`, `collapsed` |
 | `fields` | `fields` (list of `[label, value]` string pairs); optional `title`, `collapsed` |
 
