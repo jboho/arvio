@@ -666,3 +666,60 @@ def test_run_refuses_a_second_copy(folder, capsys):
         assert "already running" in capsys.readouterr().err
     finally:
         first.close()
+
+
+# Markdown blocks.
+
+
+def test_a_markdown_block_arrives_as_a_tree_before_and_after_finish(client, folder):
+    rows = read_items(folder)
+    for row in rows:
+        row["display"][4]["text"] = (
+            "**bold** [ok](https://example.com) [bad](javascript:alert(1)) <b>x</b>"
+        )
+    write_lines(folder / "items.jsonl", rows)
+    s = start(client, folder)
+    block = s["items"][0]["display"][4]
+    assert set(block) == {"kind", "title", "collapsed", "tree"}
+    assert block["tree"] == [
+        {
+            "t": "p",
+            "c": [
+                {"t": "strong", "c": ["bold"]},
+                " ",
+                {"t": "a", "href": "https://example.com", "c": ["ok"]},
+                " [bad](javascript:alert(1)) <b>x</b>",
+            ],
+        }
+    ]
+    path = f"/tasks/{tid(folder)}"
+    client.ok("POST", path + "/labels", label_body(s, s["items"][0]))
+    done = client.ok("POST", path + "/finish", {"session": s["session"]})
+    assert done["items"][0]["display"][4]["tree"] == block["tree"]
+
+
+def test_other_blocks_get_no_tree(client, folder):
+    s = start(client, folder)
+    for b in s["items"][0]["display"]:
+        assert ("tree" in b) == (b["kind"] == "markdown")
+
+
+def test_page_builds_markdown_from_fixed_tags_only(client):
+    _, _, body = client.raw("GET", "/", token=False)
+    page = body.decode()
+    assert not re.search(
+        r"\.(innerHTML|outerHTML|insertAdjacentHTML)\b|DOMParser|document\.write", page
+    )
+    start_at = page.find("function mdBlock(")
+    code = page[start_at : page.find("function diffBody(", start_at)]
+    # Every tag is a literal, except a heading, whose level is checked first.
+    tags = re.findall(r"\bh\(([^,)]+)", code)
+    assert tags and all(
+        re.fullmatch(r'"[a-z]+"|tag', t) or t.startswith('"h" +') for t in tags
+    ), tags
+    assert "[1, 2, 3, 4, 5, 6].includes(n.level)" in code
+    assert '["http:", "https:", "mailto:"].includes(url.protocol)' in code
+    assert 'rel: "noopener noreferrer"' in code and "title: href" in code
+    assert '["[", mdInline(n.c), "](", String(n.href), ")"]' in code
+    block = page[page.find("function renderBlock(") : page.find("function textBody(")]
+    assert 'block.kind === "markdown"' in block and "mdBlocks(block.tree)" in block

@@ -259,6 +259,14 @@ letters must match, spaces and line breaks may differ) and
 .B collapsed
 (true or false).
 .TP
+.B markdown
+Keys:
+.B text
+(Markdown, see below); optional
+.B title
+and
+.BR collapsed .
+.TP
 .B diff
 Keys:
 .B text
@@ -277,8 +285,46 @@ string pairs); optional
 and
 .BR collapsed .
 .PP
-All text is shown as plain text.
-Nothing is rendered as HTML or Markdown.
+.BR text ,
+.B diff
+and
+.B fields
+blocks are shown as plain text.
+A
+.B markdown
+block is rendered from a subset of Markdown: headings, paragraphs, line breaks,
+fenced code, block quotes, bullet and numbered lists, rules, tables, emphasis,
+strong text, strikethrough, code spans and links.
+Indented code is not a code block; use a fence.
+Raw HTML is shown as text, never as HTML.
+A link works only for
+.BR http ,
+.B https
+and
+.BR mailto ;
+any other link stays as its source text.
+An image becomes a link to the image, so the page never loads it.
+Quotes and lists nested more than 8 deep, and emphasis nested more than 8 deep,
+are shown as text.
+A table with more than 64 columns is shown as text.
+In one
+.B markdown
+text, emphasis markers past the first 1,000 stay as typed, and table rows past
+10,000 cells in all are shown as text (each row counts as many cells as its
+header has).
+A link whose destination is longer than 2,048 characters stays text.
+A
+.B markdown
+text longer than 200,000 characters is shown as one code block.
+Not supported: headings underlined with
+.B ===
+or
+.B \-\-\-
+(write
+.B #
+instead), reference links, and bare URLs, which stay text (write
+.B <https://...>
+or a link).
 .PP
 In both JSONL files, a key that appears twice in one object, \fBNaN\fR, \fBInfinity\fR, and half of a surrogate pair are errors.
 .PP

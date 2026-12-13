@@ -1,7 +1,8 @@
 """The labeling page: a small HTTP server on 127.0.0.1 for one person.
 
 It serves one HTML page and a JSON API. Item text is untrusted (transcripts,
-agent output), so the page renders it as text only. Every response is built
+agent output), so the page never renders it as HTML: a markdown block arrives
+as a tree of allowed nodes that the page builds with DOM calls. Every response is built
 from an allow-list of keys: the judge answer and meta stay on this side until
 the session's reveal, and meta never leaves.
 """
@@ -26,7 +27,7 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
-from arvio import library, store
+from arvio import library, markdown, store
 from arvio.report import outcome
 from arvio.task import (
     BLOCK_SCHEMAS,
@@ -143,12 +144,17 @@ def item_view(item: Item) -> dict:
     return {
         "id": item.id,
         "hash": item.hash,
-        "display": [
-            {k: v for k, v in block.items() if k in BLOCK_SCHEMAS[block["kind"]]}
-            for block in item.display
-        ],
+        "display": [_block_view(block) for block in item.display],
         "prefill": dict(item.prefill),
     }
+
+
+def _block_view(block: dict) -> dict:
+    view = {k: v for k, v in block.items() if k in BLOCK_SCHEMAS[block["kind"]]}
+    if block["kind"] == "markdown":
+        # The page builds the tree and never reads the text, so it isn't sent.
+        view["tree"] = markdown.parse(view.pop("text"))
+    return view
 
 
 class App:

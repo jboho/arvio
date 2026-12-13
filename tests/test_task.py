@@ -185,6 +185,9 @@ def test_bad_json_line_is_named(task_dir):
         (lambda r: r["display"][0].update(highlight=["nowhere"]), "is not in the"),
         (lambda r: r["display"][2].update(fields=[["a"]]), "[label, value] pair"),
         (lambda r: r["display"][1].update(mono=True, extra=1), "extra: unknown"),
+        (lambda r: r["display"][4].update(highlight=["notes"]), "highlight: unknown"),
+        (lambda r: r["display"][4].update(mono=True), "mono: unknown"),
+        (lambda r: r["display"][4].pop("text"), "display 5 text: missing"),
         (lambda r: r.update(judge={"verdict": "maybe"}), "maybe is not in the"),
         (lambda r: r.update(judge="pass"), "judge: must be an object or null"),
         (lambda r: r.update(prefill={"sentence": 3}), "prefill: values must"),
@@ -550,3 +553,12 @@ def test_a_highlight_of_only_spaces_not_in_the_text_is_an_error(task_dir):
     write_lines(task_dir / "items.jsonl", rows)
     found = errors(task_dir)
     assert any("is not in the block's text" in e for e in found), found
+
+
+def test_a_markdown_block_is_checked_and_kept_as_written(task_dir):
+    rows = read_items(task_dir)
+    block = rows[0]["display"][4]
+    assert block["kind"] == "markdown"
+    task, problems = check_task(task_dir)
+    assert problems == []
+    assert task.item(rows[0]["id"]).display[4] == block

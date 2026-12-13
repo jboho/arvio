@@ -206,6 +206,27 @@ pre.diff .add { color: var(--k-go); background: var(--k-go-dim); }
 pre.diff .del { color: var(--k-crit); background: var(--k-crit-dim); }
 pre.diff .hunk { color: var(--k-sky); }
 pre.diff .file { color: var(--k-hi); font-weight: 600; }
+.md { color: var(--k-hi); font-size: var(--t-body); line-height: 1.6; overflow-wrap: anywhere; min-width: 0; }
+.md :where(p, h1, h2, h3, h4, h5, h6, ul, ol, blockquote, pre, hr, .md-table) { margin: 0 0 10px; }
+.md :where(p, h1, h2, h3, h4, h5, h6, ul, ol, blockquote, pre, hr, .md-table):last-child { margin-bottom: 0; }
+.md :where(h1, h2, h3, h4, h5, h6) { color: var(--k-hi); font-weight: 600; line-height: 1.35; }
+.md h1 { font-size: var(--t-display); }
+.md h2 { font-size: var(--t-subhead); }
+.md :where(h3, h4, h5, h6) { font-size: var(--t-heading); }
+.md :where(ul, ol) { padding-left: 22px; }
+.md li + li { margin-top: 3px; }
+.md blockquote { padding-left: 12px; border-left: 3px solid var(--k-hair); color: var(--k-mid); }
+.md code { font-family: var(--font-mono); font-size: 0.92em; padding: 1px 4px; border-radius: 4px; background: var(--k-raised); }
+.md pre { padding: 9px 11px; border-radius: 7px; background: var(--k-raised); overflow-x: auto; overflow-wrap: normal; font-size: var(--t-caption); line-height: 1.5; }
+.md pre code { padding: 0; background: none; font-size: inherit; }
+.md hr { border: 0; border-top: 1px solid var(--k-hair); }
+.md a { color: var(--k-accent); text-underline-offset: 2px; }
+.md-table { overflow-x: auto; }
+.md table { border-collapse: collapse; font-size: var(--t-caption); }
+.md :is(th, td) { padding: 4px 9px; border: 1px solid var(--k-hair); text-align: left; vertical-align: top; overflow-wrap: normal; }
+.md th { background: var(--k-panel-head); color: var(--k-hi); font-weight: 600; }
+.md .al-center { text-align: center; }
+.md .al-right { text-align: right; }
 dl.fields { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; }
 dl.fields dt { font-family: var(--font-mono); font-size: var(--t-mini); text-transform: uppercase; letter-spacing: 0.08em; color: var(--k-lo); padding-top: 2px; }
 dl.fields dd { margin: 0; color: var(--k-hi); overflow-wrap: anywhere; white-space: pre-wrap; }
@@ -628,10 +649,11 @@ function followupPayload(item) {
 }
 
 function renderBlock(block) {
-  const names = { text: "Text", diff: "Changes", fields: "Details" };
+  const names = { text: "Text", markdown: "Text", diff: "Changes", fields: "Details" };
   const title = block.title || names[block.kind];
   let body;
   if (block.kind === "text") body = textBody(block.text, block.highlight || [], block.mono);
+  else if (block.kind === "markdown") body = h("div", { class: "md" }, mdBlocks(block.tree));
   else if (block.kind === "diff") body = diffBody(block.text);
   else body = h("dl", { class: "fields" }, block.fields.map(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]));
   // A folded block that holds a highlight starts open, or the highlight would be hidden.
@@ -656,6 +678,56 @@ function textBody(text, highlights, mono) {
   }
   el.append(text.slice(pos));
   return el;
+}
+
+// A markdown block comes as a tree the server built (src/arvio/markdown.py).
+// Each node becomes one fixed tag through h(), so item text stays text; an
+// unknown node shows nothing, and a link is checked again before it is made.
+function mdBlocks(nodes) { return nodes.map(mdBlock); }
+
+function mdBlock(n) {
+  switch (n.t) {
+    case "p": return h("p", {}, mdInline(n.c));
+    case "h": return h("h" + ([1, 2, 3, 4, 5, 6].includes(n.level) ? n.level : 6), {}, mdInline(n.c));
+    case "pre": return h("pre", {}, h("code", {}, n.text));
+    case "quote": return h("blockquote", {}, mdBlocks(n.c));
+    case "ul": return h("ul", {}, n.items.map((x) => h("li", {}, mdBlocks(x))));
+    case "ol": return h("ol", { start: n.start !== 1 && Number.isInteger(n.start) ? n.start : null }, n.items.map((x) => h("li", {}, mdBlocks(x))));
+    case "hr": return h("hr");
+    case "table": {
+      const cell = (tag, c, k) => h(tag, { class: ["left", "center", "right"].includes(n.align[k]) ? "al-" + n.align[k] : null }, mdInline(c));
+      return h("div", { class: "md-table" }, h("table", {},
+        h("thead", {}, h("tr", {}, n.head.map((c, k) => cell("th", c, k)))),
+        h("tbody", {}, n.rows.map((row) => h("tr", {}, n.head.map((_, k) => cell("td", row[k] || [], k)))))));
+    }
+    default: return null;
+  }
+}
+
+function mdInline(nodes) {
+  return nodes.map((n) => {
+    if (typeof n === "string") return n;
+    switch (n.t) {
+      case "em": return h("em", {}, mdInline(n.c));
+      case "strong": return h("strong", {}, mdInline(n.c));
+      case "del": return h("del", {}, mdInline(n.c));
+      case "code": return h("code", {}, n.text);
+      case "br": return h("br");
+      case "a": {
+        const href = safeHref(n.href);
+        // A link the browser can't read shows as its source, so its destination stays visible.
+        return href ? h("a", { href, title: href, target: "_blank", rel: "noopener noreferrer" }, mdInline(n.c)) : ["[", mdInline(n.c), "](", String(n.href), ")"];
+      }
+      default: return null;
+    }
+  });
+}
+
+function safeHref(href) {
+  try {
+    const url = new URL(href);
+    return ["http:", "https:", "mailto:"].includes(url.protocol) ? url.href : null;
+  } catch { return null; }
 }
 
 function diffBody(text) {

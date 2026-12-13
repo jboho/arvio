@@ -9,8 +9,9 @@ arvio shows eval items to a person one at a time, with the question and the mean
 - `src/arvio/library.py`: `arvio add --import`: arvio's own copy of a task under `$ARVIO_DATA_DIR/tasks`, and finding a registered task by path or name. Archiving is a flag in the registry (`store.set_archived`), not a move.
 - `src/arvio/stats.py`: Wilson range, multi-class Cohen's kappa, seeded bootstrap.
 - `src/arvio/report.py`: agreement with the judge, overall and per `meta` key; writes `report.md` and `report.json`.
+- `src/arvio/markdown.py`: turns a `markdown` block's text into a tree of allowed nodes (links only for http, https and mailto). The server adds it to the block as `tree`, and the page builds it with DOM calls.
 - `src/arvio/server.py`: the labeling page's HTTP server (127.0.0.1, free port, per-launch key) and its JSON API. One lock around every API call, so there is one writer.
-- `src/arvio/static/index.html`: the whole page (HTML, CSS, JS, no build step). Item text goes in with `textContent` only. The fonts next to it are OFL-1.1 (`fonts/OFL.txt`).
+- `src/arvio/static/index.html`: the whole page (HTML, CSS, JS, no build step). Item text goes in as text only (`textContent` or text nodes). Attributes taken from item text: a `markdown` link's `href` and `title`, checked on the server and again by `safeHref` in the page, and a numbered list's `start`, which must be an integer. The fonts next to it are OFL-1.1 (`fonts/OFL.txt`).
 - `src/arvio/cli.py`: the `arvio` command (no command serves the page; `add`, `archive`, `unarchive`, `remove`, `status`, `check`, `report`, `labels`, `man`).
 - `examples/hello/`: a made-up task that uses every part of the card. `make_items.py` regenerates its `items.jsonl` the way a project's exporter would.
 - `src/arvio/man/`: `arvio.1` (the command) and `arvio-task.5` (the task folder format). They ship inside the package, and `arvio man` shows them or copies them to a man folder. Check with `mandoc -Tlint -Wwarning src/arvio/man/*`; read one with `man ./src/arvio/man/arvio.1`.
