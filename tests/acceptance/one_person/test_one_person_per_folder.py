@@ -209,7 +209,9 @@ def test_start_refuses_a_folder_with_two_other_names(client_and_folder):
     assert status == 409
     error = data["error"]
     assert "already has labels from alice, bob" in error
-    assert "If one of those names is you" in error
+    assert "start it again" not in error
+    assert "arvio add --import" in error
+    assert "arvio remove" in error
 
 
 @pytest.fixture
