@@ -799,6 +799,8 @@ def test_the_refusal_lists_every_other_name(client, folder):
     assert "start it again" not in message
     assert "arvio add --import" in message
     assert "arvio remove" in message
+    for left_out in ("labels.jsonl", "split", "ARVIO_LABELER"):
+        assert left_out not in message
 
 
 def test_a_folder_with_two_names_does_not_send_you_round_in_circles(client, folder):
@@ -811,6 +813,8 @@ def test_a_folder_with_two_names_does_not_send_you_round_in_circles(client, fold
     assert "arvio add --import" in message
     assert "arvio remove" in message
     assert "start it again" not in message
+    for left_out in ("labels.jsonl", "split", "ARVIO_LABELER"):
+        assert left_out not in message
     (view,) = client.ok("GET", "/inbox")["tasks"]
     assert view["problem"] == message
 
@@ -840,6 +844,11 @@ def test_finish_never_shows_another_names_answers(client, folder):
     assert status == 409 and "already has labels from alice" in data["error"]
     assert "alice's note" not in json.dumps(data)
     assert JUDGE_SECRET not in json.dumps(data)
+    assert set(data) == {"error", "problems"} and data["problems"] == []
+    for row in rows:
+        for value in row["judge"].values():
+            if isinstance(value, str) and len(value) > 3:
+                assert value not in json.dumps(data)
     assert log_lines(folder) == before
     assert load_task(folder).labels.revealed == set()
 
@@ -900,18 +909,23 @@ def alice_under_an_older_card(folder):
 
 
 @pytest.mark.parametrize(
-    "setup",
-    [no_labels, only_tester, nameless, alice_under_an_older_card],
+    ("setup", "revealed"),
+    [
+        (no_labels, 1),
+        (only_tester, 2),
+        (nameless, 3),
+        (alice_under_an_older_card, 1),
+    ],
     ids=["no-labels", "only-tester", "no-names", "other-name-older-card"],
 )
 def test_a_name_still_labels_and_finishes_when_the_log_does_not_block(
-    client, folder, setup
+    client, folder, setup, revealed
 ):
     setup(folder)
     s = start(client, folder)
     client.ok("POST", f"/tasks/{tid(folder)}/labels", label_body(s, s["items"][0]))
     done = client.ok("POST", f"/tasks/{tid(folder)}/finish", {"session": s["session"]})
-    assert done["revealed"] >= 1
+    assert done["revealed"] == revealed
     assert json.loads(log_lines(folder)[-1])["kind"] == "reveal"
 
 
