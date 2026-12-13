@@ -159,8 +159,8 @@ class Labels:
     older: set[str] = field(default_factory=set)
     seconds: list[float] = field(default_factory=list)
     last_at: str = ""
-    # Names on label rows under the current card. A row with no labeler key
-    # or "" (hand-written, or written when arvio found no login name) names no one.
+    # Trimmed names on label rows under the current card. A row with no labeler
+    # key or a blank one (hand-written, or no login name found) names no one.
     labelers: set[str] = field(default_factory=set)
 
 
@@ -951,8 +951,9 @@ def read_labels(
             r = _shape(errs, row, "", LABEL_SCHEMA)
             if r is not None:
                 item_id = r["item_id"]
-                if r["task_version"] == card.version and r.get("labeler"):
-                    labels.labelers.add(r["labeler"])
+                name = r.get("labeler", "").strip()
+                if r["task_version"] == card.version and name:
+                    labels.labelers.add(name)
                 if "seconds" in r:
                     labels.seconds.append(float(r["seconds"]))
                 labels.last_at = max(labels.last_at, r.get("labeled_at", ""))

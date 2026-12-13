@@ -1,5 +1,4 @@
 import contextlib
-import getpass
 import http.client
 import json
 import re
@@ -910,6 +909,10 @@ def test_the_inbox_answers_with_a_blank_name(folder):
 
 def test_a_name_of_only_spaces_is_no_name(monkeypatch):
     monkeypatch.setenv("ARVIO_LABELER", "   ")
-    assert server.labeler_name() == getpass.getuser().strip()
+    monkeypatch.setattr(server.getpass, "getuser", lambda: " login ")
+    assert server.labeler_name() == "login"
+    monkeypatch.setattr(server.getpass, "getuser", lambda: "  ")
+    assert server.labeler_name() == ""
+    assert server.App().labeler == ""
     monkeypatch.setenv("ARVIO_LABELER", " alice ")
     assert server.labeler_name() == "alice"

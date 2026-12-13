@@ -584,6 +584,20 @@ def test_labelers_lists_the_names_on_label_rows_under_the_current_card(task_dir)
     assert labels.current[a]["answer"] == "cant_tell"
 
 
+def test_labelers_trims_names_and_skips_blank_ones(task_dir):
+    task = load_task(task_dir)
+    a, b, c = (i.id for i in task.items[:3])
+    write_lines(
+        task_dir / "labels.jsonl",
+        [
+            label(task, a, labeler=" alice "),
+            label(task, b, labeler="alice"),
+            label(task, c, labeler="   "),
+        ],
+    )
+    assert load_task(task_dir).labels.labelers == {"alice"}
+
+
 def test_a_log_with_no_names_has_no_labelers(task_dir):
     finish_task(task_dir)
     assert load_task(task_dir).labels.labelers == set()
