@@ -248,6 +248,8 @@ class App:
                 task, _ = check_task(folder)
                 if task is None:
                     view["problem"] = BROKEN
+                elif self.labeler and (refusal := self._labeler_refusal(task)):
+                    view["problem"] = refusal
                 else:
                     view.update(task.summary())
             tasks.append(view)
@@ -264,30 +266,34 @@ class App:
             raise ApiError(409, BROKEN)
         return task
 
+    def _labeler_refusal(self, task: Task) -> str | None:
+        """Why this name can't label this task, or None."""
+        if not self.labeler:
+            return (
+                "arvio has no name for you; set ARVIO_LABELER in your terminal "
+                "and start arvio again"
+            )
+        others = sorted(task.labels.labelers - {self.labeler})
+        if not others:
+            return None
+        who = others[0] if len(others) == 1 else "one of those names"
+        return (
+            f"This task already has labels from {', '.join(others)}, and you "
+            f"are labeling as {self.labeler}. A task folder holds one "
+            "person's labels. To label it too, make your own copy in your "
+            f"terminal: arvio add --import {shlex.quote(str(task.dir))} "
+            f"--name NEW_NAME. If {who} is you, quit arvio and start it "
+            "again with ARVIO_LABELER set to that name."
+        )
+
     def _check_labeler(self, task: Task) -> None:
         """One person per folder: refuse a name other than the one on its labels.
 
         Checked on start, label and finish, so a second person never reaches
         Finish, which would reveal and show the first person's labels.
         """
-        if not self.labeler:
-            raise ApiError(
-                409,
-                "arvio has no name for you; set ARVIO_LABELER in your terminal "
-                "and start arvio again",
-            )
-        others = sorted(task.labels.labelers - {self.labeler})
-        if others:
-            who = others[0] if len(others) == 1 else "one of those names"
-            raise ApiError(
-                409,
-                f"This task already has labels from {', '.join(others)}, and you "
-                f"are labeling as {self.labeler}. A task folder holds one "
-                "person's labels. To label it too, make your own copy in your "
-                f"terminal: arvio add --import {shlex.quote(str(task.dir))} "
-                f"--name NEW_NAME. If {who} is you, quit arvio and start it "
-                "again with ARVIO_LABELER set to that name.",
-            )
+        if message := self._labeler_refusal(task):
+            raise ApiError(409, message)
 
     def _session(self, tid: str, sid: Any) -> Session:
         s = self.sessions.get(sid) if isinstance(sid, str) else None

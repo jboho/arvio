@@ -859,34 +859,52 @@ def test_labels_under_an_older_card_do_not_block_a_new_name(client, folder):
 
 
 def test_a_blank_name_cannot_label(folder):
-    store.register(folder)
-    app = server.App(labeler="")
-    app.open()
-    try:
-        with pytest.raises(server.ApiError) as e:
-            app.start(server.task_id(folder), {})
-        assert e.value.status == 409
-        assert "set ARVIO_LABELER" in str(e.value)
-    finally:
-        app.close()
+    with serving(folder, "") as client:
+        status, data = client.call("POST", f"/tasks/{tid(folder)}/sessions")
+    assert status == 409
+    assert "set ARVIO_LABELER" in data["error"]
 
 
 def test_the_refusal_quotes_a_folder_path_with_a_space(folder, tmp_path):
     copy = tmp_path / "my task"
     shutil.copytree(folder, copy)
     labeled_by(copy, "alice")
-    store.register(copy)
     quoted = shlex.quote(str(copy))
     assert quoted != str(copy)
-    app = server.App(labeler="tester")
-    app.open()
-    try:
-        with pytest.raises(server.ApiError) as e:
-            app.start(server.task_id(copy), {})
-        assert e.value.status == 409
-        assert f"arvio add --import {quoted} --name NEW_NAME" in str(e.value)
-    finally:
-        app.close()
+    with serving(copy, "tester") as client:
+        status, data = client.call("POST", f"/tasks/{tid(copy)}/sessions")
+    assert status == 409
+    assert f"arvio add --import {quoted} --name NEW_NAME" in data["error"]
+
+
+def test_a_padded_name_in_the_log_matches_its_owner(folder):
+    labeled_by(folder, " alice ")
+    with serving(folder, "alice") as client:
+        status, _ = client.call("POST", f"/tasks/{tid(folder)}/sessions")
+    assert status == 200
+
+
+def test_the_inbox_marks_a_task_the_server_would_refuse(folder):
+    labeled_by(folder, "alice")
+    with serving(folder, "tester") as client:
+        views = client.ok("GET", "/inbox")["tasks"]
+    assert len(views) == 1
+    assert "already has labels from alice" in views[0]["problem"]
+    assert "waiting" not in views[0]
+
+
+def test_the_inbox_shows_a_task_labeled_by_the_same_name(folder):
+    labeled_by(folder, "tester")
+    with serving(folder, "tester") as client:
+        views = client.ok("GET", "/inbox")["tasks"]
+    assert "problem" not in views[0] and "waiting" in views[0]
+
+
+def test_the_inbox_leaves_a_blank_name_to_the_top_line(folder):
+    labeled_by(folder, "alice")
+    with serving(folder, "") as client:
+        views = client.ok("GET", "/inbox")["tasks"]
+    assert "problem" not in views[0]
 
 
 def test_the_inbox_says_who_is_labeling(client):
