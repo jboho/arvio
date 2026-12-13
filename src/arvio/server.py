@@ -279,12 +279,26 @@ class App:
         others = sorted(task.labels.labelers - {self.labeler})
         if not others:
             return None
+        path = shlex.quote(str(task.dir))
+        if self.labeler in task.labels.labelers:
+            # Restarting under another of the names would only swap which one is
+            # "other", so don't suggest it.
+            names = ", ".join(sorted(task.labels.labelers))
+            return (
+                f"This task already has labels from {names}. A task folder "
+                "holds one person's labels, so arvio won't add to it, and "
+                "starting arvio under another name won't help. To label it, "
+                "make your own copy in your terminal: "
+                f"arvio add --import {path} --name NEW_NAME. To keep the "
+                "labels already here, split the folder's labels.jsonl by its "
+                "labeler field by hand."
+            )
         who = others[0] if len(others) == 1 else "one of those names"
         return (
             f"This task already has labels from {', '.join(others)}, and you "
             f"are labeling as {self.labeler}. A task folder holds one "
             "person's labels. To label it too, make your own copy in your "
-            f"terminal: arvio add --import {shlex.quote(str(task.dir))} "
+            f"terminal: arvio add --import {path} "
             f"--name NEW_NAME. If {who} is you, quit arvio and start it "
             "again with ARVIO_LABELER set to that name."
         )

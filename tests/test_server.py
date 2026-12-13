@@ -797,6 +797,20 @@ def test_the_refusal_lists_every_other_name(client, folder):
     assert "If one of those names is you" in data["error"]
 
 
+def test_a_folder_with_two_names_does_not_send_you_round_in_circles(client, folder):
+    labeled_by(folder, "tester", count=1)
+    labeled_by(folder, "alice", count=1)
+    status, data = client.call("POST", f"/tasks/{tid(folder)}/sessions")
+    assert status == 409
+    message = data["error"]
+    assert "alice" in message and "tester" in message
+    assert "arvio add --import" in message
+    assert "labels.jsonl" in message
+    assert "start it again" not in message
+    (view,) = client.ok("GET", "/inbox")["tasks"]
+    assert view["problem"] == message
+
+
 def test_a_second_name_cannot_save_a_label_once_another_name_labeled(client, folder):
     s = start(client, folder)
     labeled_by(folder, "alice", count=1)
