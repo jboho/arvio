@@ -723,3 +723,134 @@ def test_page_builds_markdown_from_fixed_tags_only(client):
     assert '["[", mdInline(n.c), "](", String(n.href), ")"]' in code
     block = page[page.find("function renderBlock(") : page.find("function textBody(")]
     assert 'block.kind === "markdown"' in block and "mdBlocks(block.tree)" in block
+
+
+# One person per folder.
+
+
+def labeled_by(folder, name, count=2, reveal=False):
+    """Append `count` labels written under another name, as that person's page would."""
+    task = load_task(folder)
+    rows = [
+        {
+            "kind": "label",
+            "item_id": item.id,
+            "item_hash": item.hash,
+            "task_version": task.card.version,
+            "answer": "match",
+            "followups": {},
+            "note": f"{name}'s note",
+            "seconds": 9.0,
+            "labeler": name,
+        }
+        for item in task.items[:count]
+    ]
+    if reveal:
+        rows.append(
+            {
+                "kind": "reveal",
+                "item_ids": [r["item_id"] for r in rows],
+                "task_version": task.card.version,
+            }
+        )
+    with (folder / "labels.jsonl").open("a", encoding="utf-8") as f:
+        f.writelines(json.dumps(r) + "\n" for r in rows)
+
+
+def log_lines(folder):
+    path = folder / "labels.jsonl"
+    return path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+
+
+def test_a_second_name_cannot_start_a_session_in_a_labeled_folder(client, folder):
+    labeled_by(folder, "alice")
+    status, data = client.call("POST", f"/tasks/{tid(folder)}/sessions")
+    assert status == 409
+    assert "already has labels from alice" in data["error"]
+
+
+def test_the_refusal_names_the_other_labeler_and_both_ways_out(client, folder):
+    labeled_by(folder, "alice")
+    _, data = client.call("POST", f"/tasks/{tid(folder)}/sessions")
+    message = data["error"]
+    assert "you are labeling as tester" in message
+    assert f"arvio add --import {folder} --name NEW_NAME" in message
+    assert "If alice is you" in message and "ARVIO_LABELER" in message
+
+
+def test_the_refusal_lists_every_other_name(client, folder):
+    labeled_by(folder, "bob", count=1)
+    labeled_by(folder, "alice", count=1)
+    _, data = client.call("POST", f"/tasks/{tid(folder)}/sessions")
+    assert "already has labels from alice, bob" in data["error"]
+    assert "If one of those names is you" in data["error"]
+
+
+def test_a_second_name_cannot_save_a_label_once_another_name_labeled(client, folder):
+    s = start(client, folder)
+    labeled_by(folder, "alice", count=1)
+    before = log_lines(folder)
+    status, data = client.call(
+        "POST", f"/tasks/{tid(folder)}/labels", label_body(s, s["items"][1])
+    )
+    assert status == 409 and "already has labels from alice" in data["error"]
+    assert log_lines(folder) == before
+
+
+def test_finish_never_shows_another_names_answers(client, folder):
+    s = start(client, folder)
+    labeled_by(folder, "alice")
+    before = log_lines(folder)
+    status, data = client.call(
+        "POST", f"/tasks/{tid(folder)}/finish", {"session": s["session"]}
+    )
+    assert status == 409 and "already has labels from alice" in data["error"]
+    assert "alice's note" not in json.dumps(data)
+    assert JUDGE_SECRET not in json.dumps(data)
+    assert log_lines(folder) == before
+    assert load_task(folder).labels.revealed == set()
+
+
+def test_the_same_name_labels_as_before(client, folder):
+    labeled_by(folder, "tester", reveal=True)
+    s = start(client, folder)
+    client.ok("POST", f"/tasks/{tid(folder)}/labels", label_body(s, s["items"][0]))
+    done = client.ok("POST", f"/tasks/{tid(folder)}/finish", {"session": s["session"]})
+    assert done["revealed"] == 1
+
+
+def test_an_unlabeled_folder_takes_any_name(client, folder):
+    s = start(client, folder)
+    client.ok("POST", f"/tasks/{tid(folder)}/labels", label_body(s, s["items"][0]))
+    assert load_task(folder).labels.labelers == {"tester"}
+
+
+def test_labels_without_a_name_do_not_block(client, folder):
+    finish_task(folder, reveal=False)
+    s = start(client, folder)
+    assert s["items"] == []
+    done = client.ok("POST", f"/tasks/{tid(folder)}/finish", {"session": s["session"]})
+    assert done["revealed"] == 12
+
+
+def test_labels_under_an_older_card_do_not_block_a_new_name(client, folder):
+    labeled_by(folder, "alice", reveal=True)
+    card = folder / "task.toml"
+    text = card.read_text(encoding="utf-8")
+    card.write_text(text.replace('question = "', 'question = "Now: ', 1), "utf-8")
+    assert load_task(folder).labels.labelers == set()
+    s = start(client, folder)
+    client.ok("POST", f"/tasks/{tid(folder)}/labels", label_body(s, s["items"][0]))
+
+
+def test_a_blank_name_cannot_label(folder):
+    store.register(folder)
+    app = server.App(labeler="")
+    app.open()
+    try:
+        with pytest.raises(server.ApiError) as e:
+            app.start(server.task_id(folder), {})
+        assert e.value.status == 409
+        assert "set ARVIO_LABELER" in str(e.value)
+    finally:
+        app.close()
