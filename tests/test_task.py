@@ -573,13 +573,14 @@ def test_labelers_lists_the_names_on_label_rows_under_the_current_card(task_dir)
         [
             label(task, a, labeler="alice"),
             label(task, b, labeler="alice"),
+            label(task, b, labeler="bob"),
             older,
             label(task, a, "cant_tell"),
             label(task, b, labeler=""),
         ],
     )
     labels = load_task(task_dir).labels
-    assert labels.labelers == {"alice"}
+    assert labels.labelers == {"alice", "bob"}
     assert labels.current[a]["answer"] == "cant_tell"
 
 

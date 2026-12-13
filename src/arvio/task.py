@@ -159,8 +159,8 @@ class Labels:
     older: set[str] = field(default_factory=set)
     seconds: list[float] = field(default_factory=list)
     last_at: str = ""
-    # Names on label rows under the current card. A row without a name (no
-    # key, or "") names no one: the page always writes one.
+    # Names on label rows under the current card. A row with no labeler key
+    # or "" (hand-written, or written when arvio found no login name) names no one.
     labelers: set[str] = field(default_factory=set)
 
 
