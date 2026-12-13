@@ -265,12 +265,10 @@ A task folder holds one person's labels.
 The inbox shows the name you are labeling as.
 When the folder already has labels under the current card from another name, the page refuses to start a session, save a label or finish, and names the other person.
 To label the task too, make your own copy with
-.B "arvio add \-\-import"
-and
-.BR \-\-name .
-If the other name is yours, set
+.B arvio add \-\-import \-\-name \fINEW_NAME\fR \fIDIR\fR.
+If the other name is yours, quit arvio and start it again with
 .B ARVIO_LABELER
-to it.
+set to it.
 .IP \(bu 2
 Finishing the session writes one reveal row for every item labeled under the current card that is not yet revealed, including items left from a session you closed early.
 Only then does the page show the judge's answers.
@@ -318,7 +316,8 @@ The default is
 The name written with each label.
 The default is your login name.
 Spaces around the name are dropped, and a name of only spaces counts as not set.
-The page refuses to label a folder whose labels carry another name, and refuses to label at all when it has no name for you.
+arvio reads it once, when it starts.
+The page refuses to label a folder whose labels under the current card carry another name, and refuses to label at all when it has no name for you.
 .TP
 .B XDG_DATA_HOME
 Where

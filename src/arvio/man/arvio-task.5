@@ -379,8 +379,9 @@ counts only the time the page was visible, from 0 to 86400.
 is the value of
 .BR ARVIO_LABELER ,
 or the login name if it is not set.
+Spaces around the name are dropped, and names are compared the same way.
 A task folder holds one person's labels: the page refuses to label a folder whose labels under the current card carry another name.
-A row without a name, or with an empty one, names no one.
+A row without a name, or with a blank one, names no one.
 .SS Reading the log
 Go through the lines in order and keep only rows whose
 .B task_version
@@ -410,7 +411,7 @@ Before its next append, arvio moves that text to
 and starts on a clean line.
 .PP
 .B "arvio check"
-also warns, without failing, when a label comes after its item's reveal (it is ignored), when a reveal names an item with no label, when an item changed after it was labeled, and when an item's id contains one of its
+also warns, without failing, when a label comes after its item's reveal (it is ignored), when a reveal names an item with no label, when an item changed after it was labeled, when label rows under the current card carry more than one name, and when an item's id contains one of its
 .B meta
 or
 .B judge
