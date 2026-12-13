@@ -250,7 +250,8 @@ class App:
                     view["problem"] = BROKEN
                 elif self.labeler and (refusal := self._labeler_refusal(task)):
                     view["problem"] = refusal
-                    # Not `waiting`: this person can't label it, but Archive needs this.
+                    # Not `waiting`: this person can't label it.
+                    # The page reads this to hide Archive.
                     view["unfinished"] = task.unfinished()
                 else:
                     view.update(task.summary())

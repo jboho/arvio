@@ -486,11 +486,11 @@ async function showInbox() {
 
 function unfinished(t) { return t.unfinished === true; }
 
-// Tasks with work left come first; the sort is stable, so the registry order holds within each group.
+// Tasks you can work on come first; the sort is stable, so the registry order holds within each group.
 function visibleTasks() {
   return inbox
     .filter((t) => !!t.archived === (inboxView === "archived"))
-    .sort((a, b) => unfinished(b) - unfinished(a));
+    .sort((a, b) => (unfinished(b) && !b.problem) - (unfinished(a) && !a.problem));
 }
 
 function switchView(view) { inboxView = view; showInbox(); }
@@ -505,7 +505,7 @@ function moveButton(t) {
   return button(t.archived ? "Move to active" : "Archive", () => setArchived(t.id, !t.archived), { small: true });
 }
 
-function startable(t) { return !t.archived && unfinished(t); }
+function startable(t) { return !t.archived && !t.problem && unfinished(t); }
 
 function taskPanel(t, n) {
   if (t.problem) {

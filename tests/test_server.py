@@ -937,6 +937,15 @@ def test_the_inbox_says_who_is_labeling(client):
     )
 
 
+def test_a_task_with_a_problem_is_not_startable(client):
+    _, _, page = client.raw("GET", "/", token=False)
+    assert re.search(
+        r"function startable\(t\)\s*\{\s*return !t\.archived\s*&&\s*!t\.problem"
+        r"\s*&&\s*unfinished\(t\);\s*\}",
+        page.decode(),
+    )
+
+
 def test_the_inbox_answers_with_a_blank_name(folder):
     with serving(folder, "") as client:
         status, data = client.call("GET", "/inbox")
