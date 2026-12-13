@@ -623,6 +623,18 @@ def test_labelers_counts_a_name_on_a_row_after_its_reveal(task_dir):
     assert load_task(task_dir).labels.labelers == {"alice", "bob"}
 
 
+def test_the_latest_label_per_item_wins_whoever_wrote_it(task_dir):
+    task = load_task(task_dir)
+    a = task.items[0].id
+    write_lines(
+        task_dir / "labels.jsonl",
+        [label(task, a, labeler="alice"), label(task, a, labeler="bob")],
+    )
+    labels = load_task(task_dir).labels
+    assert labels.current[a]["labeler"] == "bob"
+    assert labels.labelers == {"alice", "bob"}
+
+
 def test_a_log_with_no_names_has_no_labelers(task_dir):
     finish_task(task_dir)
     assert load_task(task_dir).labels.labelers == set()

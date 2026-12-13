@@ -792,10 +792,12 @@ def test_the_refusal_names_the_other_labeler_and_both_ways_out(client, folder):
 def test_the_refusal_lists_every_other_name(client, folder):
     labeled_by(folder, "bob", count=1)
     labeled_by(folder, "alice", count=1)
-    _, data = client.call("POST", f"/tasks/{tid(folder)}/sessions")
+    status, data = client.call("POST", f"/tasks/{tid(folder)}/sessions")
+    assert status == 409
     message = data["error"]
     assert "already has labels from alice, bob" in message
     assert "start it again" not in message
+    assert "arvio add --import" in message
     assert "arvio remove" in message
 
 
@@ -872,6 +874,45 @@ def test_labels_under_an_older_card_do_not_block_a_new_name(client, folder):
     assert load_task(folder).labels.labelers == set()
     s = start(client, folder)
     client.ok("POST", f"/tasks/{tid(folder)}/labels", label_body(s, s["items"][0]))
+
+
+def no_labels(folder):
+    pass
+
+
+def only_tester(folder):
+    labeled_by(folder, "tester", count=1)
+
+
+def nameless(folder):
+    labeled_by(folder, "alice")
+    rows = [json.loads(line) for line in log_lines(folder)]
+    for row in rows:
+        del row["labeler"]
+    write_lines(folder / "labels.jsonl", rows)
+
+
+def alice_under_an_older_card(folder):
+    labeled_by(folder, "alice")
+    card = folder / "task.toml"
+    text = card.read_text(encoding="utf-8")
+    card.write_text(text.replace('question = "', 'question = "Now: ', 1), "utf-8")
+
+
+@pytest.mark.parametrize(
+    "setup",
+    [no_labels, only_tester, nameless, alice_under_an_older_card],
+    ids=["no-labels", "only-tester", "no-names", "other-name-older-card"],
+)
+def test_a_name_still_labels_and_finishes_when_the_log_does_not_block(
+    client, folder, setup
+):
+    setup(folder)
+    s = start(client, folder)
+    client.ok("POST", f"/tasks/{tid(folder)}/labels", label_body(s, s["items"][0]))
+    done = client.ok("POST", f"/tasks/{tid(folder)}/finish", {"session": s["session"]})
+    assert done["revealed"] >= 1
+    assert json.loads(log_lines(folder)[-1])["kind"] == "reveal"
 
 
 def test_a_blank_name_cannot_label(folder):
