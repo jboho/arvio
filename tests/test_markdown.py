@@ -1,0 +1,289 @@
+import json
+import time
+
+import pytest
+
+from arvio.markdown import MAX_DEPTH, MAX_INLINE_DEPTH, parse
+
+
+def para(text):
+    """The inline nodes of a text that parses to one paragraph."""
+    tree = parse(text)
+    assert len(tree) == 1 and tree[0]["t"] == "p", tree
+    return tree[0]["c"]
+
+
+def depth(value):
+    if isinstance(value, dict):
+        return 1 + max(map(depth, value.values()), default=0)
+    if isinstance(value, list):
+        return 1 + max(map(depth, value), default=0)
+    return 0
+
+
+# Blocks
+
+
+def test_headings_with_and_without_closing_hashes():
+    assert parse("# One\n###### Six ##") == [
+        {"t": "h", "level": 1, "c": ["One"]},
+        {"t": "h", "level": 6, "c": ["Six"]},
+    ]
+
+
+def test_a_hash_with_no_space_is_text():
+    assert para("#hashtag") == ["#hashtag"]
+
+
+def test_paragraphs_split_on_blank_lines_and_keep_soft_breaks():
+    assert parse("one\ntwo\n\nthree") == [
+        {"t": "p", "c": ["one\ntwo"]},
+        {"t": "p", "c": ["three"]},
+    ]
+
+
+@pytest.mark.parametrize("text", ["a  \nb", "a\\\nb"])
+def test_hard_line_breaks(text):
+    assert para(text) == ["a", {"t": "br"}, "b"]
+
+
+def test_fenced_code_keeps_its_text_as_is():
+    text = "```python\nif x < 1:\n    print('<b>*hi*</b>')\n```"
+    assert parse(text) == [
+        {"t": "pre", "text": "if x < 1:\n    print('<b>*hi*</b>')"},
+    ]
+
+
+def test_an_unclosed_fence_runs_to_the_end():
+    assert parse("~~~\na\nb") == [{"t": "pre", "text": "a\nb"}]
+
+
+def test_a_shorter_fence_does_not_close_a_longer_one():
+    assert parse("````\n```\n````") == [{"t": "pre", "text": "```"}]
+
+
+def test_nested_quotes():
+    assert parse("> a\n>> b") == [
+        {
+            "t": "quote",
+            "c": [
+                {"t": "p", "c": ["a"]},
+                {"t": "quote", "c": [{"t": "p", "c": ["b"]}]},
+            ],
+        }
+    ]
+
+
+def test_bullet_list_with_a_nested_numbered_list():
+    assert parse("- a\n- b\n  1. c\n  2. d") == [
+        {
+            "t": "ul",
+            "items": [
+                [{"t": "p", "c": ["a"]}],
+                [
+                    {"t": "p", "c": ["b"]},
+                    {
+                        "t": "ol",
+                        "start": 1,
+                        "items": [[{"t": "p", "c": ["c"]}], [{"t": "p", "c": ["d"]}]],
+                    },
+                ],
+            ],
+        }
+    ]
+
+
+def test_numbered_list_keeps_its_start():
+    assert parse("7) x\n8) y")[0]["start"] == 7
+
+
+def test_a_new_bullet_character_starts_a_new_list():
+    assert [b["t"] for b in parse("- a\n* b")] == ["ul", "ul"]
+
+
+def test_only_a_list_from_1_interrupts_a_paragraph():
+    assert parse("In\n2019. was a year") == [{"t": "p", "c": ["In\n2019. was a year"]}]
+    assert [b["t"] for b in parse("Steps:\n1. go")] == ["p", "ol"]
+
+
+def test_a_lazy_line_continues_a_list_item():
+    assert parse("- a\nb") == [{"t": "ul", "items": [[{"t": "p", "c": ["a\nb"]}]]}]
+
+
+@pytest.mark.parametrize("text", ["---", "* * *", "___"])
+def test_rules(text):
+    assert parse(text) == [{"t": "hr"}]
+
+
+def test_table_with_alignment_and_short_rows():
+    text = "| a | b | c |\n|:--|:-:|--:|\n| 1 | 2 |\n| x \\| y | `p\\|q` | 3 | extra |"
+    assert parse(text) == [
+        {
+            "t": "table",
+            "align": ["left", "center", "right"],
+            "head": [["a"], ["b"], ["c"]],
+            "rows": [
+                [["1"], ["2"], []],
+                [["x | y"], [{"t": "code", "text": "p|q"}], ["3"]],
+            ],
+        }
+    ]
+
+
+def test_a_delimiter_row_that_does_not_match_the_header_is_no_table():
+    assert parse("a | b\n---")[0]["t"] == "p"
+
+
+def test_text_and_crlf_line_ends():
+    assert parse("a\r\nb\r\n\r\nc") == parse("a\nb\n\nc")
+
+
+# Inline
+
+
+def test_emphasis_strong_and_strikethrough():
+    assert para("*a* **b** ***c*** ~~d~~") == [
+        {"t": "em", "c": ["a"]},
+        " ",
+        {"t": "strong", "c": ["b"]},
+        " ",
+        {"t": "em", "c": [{"t": "strong", "c": ["c"]}]},
+        " ",
+        {"t": "del", "c": ["d"]},
+    ]
+
+
+def test_underscores_inside_words_are_not_emphasis():
+    assert para("snake_case_name and __init__") == [
+        "snake_case_name and ",
+        {"t": "strong", "c": ["init"]},
+    ]
+
+
+def test_a_single_tilde_is_text():
+    assert para("~5 minutes ~ ok") == ["~5 minutes ~ ok"]
+
+
+def test_strong_inside_em():
+    assert para("*a **b** c*") == [
+        {"t": "em", "c": ["a ", {"t": "strong", "c": ["b"]}, " c"]}
+    ]
+
+
+def test_unmatched_stars_stay():
+    assert para("2 * 3 = 6 and *open") == ["2 * 3 = 6 and *open"]
+
+
+def test_code_spans_win_over_emphasis():
+    assert para("`*not em*` and ``a ` b``") == [
+        {"t": "code", "text": "*not em*"},
+        " and ",
+        {"t": "code", "text": "a ` b"},
+    ]
+
+
+def test_backslash_escapes():
+    assert para(r"\*a\* \[b\] \q") == ["*a* [b] \\q"]
+
+
+def test_raw_html_stays_text():
+    assert para("<script>alert(1)</script> & <b>x</b>") == [
+        "<script>alert(1)</script> & <b>x</b>"
+    ]
+
+
+@pytest.mark.parametrize(
+    "href",
+    [
+        "https://example.com/a_(b)?q=1",
+        "http://example.com",
+        "mailto:sam@example.com",
+        "HTTPS://EXAMPLE.COM",
+    ],
+)
+def test_links_to_allowed_schemes(href):
+    assert para(f'[go *now*]({href} "title")') == [
+        {"t": "a", "href": href, "c": ["go ", {"t": "em", "c": ["now"]}]}
+    ]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "[x](javascript:alert(1))",
+        "[x](JavaScript:alert(1))",
+        "[x](data:text/html,hi)",
+        "[x](vbscript:msgbox)",
+        "[x](/relative/path)",
+        "[x](file:///etc/passwd)",
+        "[x](<java script:alert(1)>)",
+        "<javascript:alert(1)>",
+    ],
+)
+def test_other_links_stay_as_their_source_text(text):
+    assert para(text) == [text]
+
+
+def test_autolinks():
+    assert para("<https://a.example/x> <sam@example.com>") == [
+        {"t": "a", "href": "https://a.example/x", "c": ["https://a.example/x"]},
+        " ",
+        {"t": "a", "href": "mailto:sam@example.com", "c": ["sam@example.com"]},
+    ]
+
+
+def test_an_image_becomes_a_link_and_is_never_loaded():
+    assert para("![a map](https://example.com/map.png)") == [
+        {"t": "a", "href": "https://example.com/map.png", "c": ["Image: a map"]}
+    ]
+
+
+def test_no_link_inside_a_link():
+    # CommonMark would keep the inner link instead; either way there is one.
+    assert para("[a [b](https://b.example)](https://a.example)") == [
+        {"t": "a", "href": "https://a.example", "c": ["a [b](https://b.example)"]}
+    ]
+
+
+def test_brackets_without_a_link_stay():
+    assert para("[1] and [x] (y)") == ["[1] and [x] (y)"]
+
+
+# Limits
+
+
+def test_quotes_deeper_than_the_limit_are_text():
+    tree = parse("> " * (MAX_DEPTH + 3) + "deep")
+    node, levels = tree, 0
+    while node and node[0]["t"] == "quote":
+        node, levels = node[0]["c"], levels + 1
+    assert levels == MAX_DEPTH
+    assert node == [{"t": "p", "c": ["> > > deep"]}]
+
+
+def test_emphasis_deeper_than_the_limit_is_text():
+    n = MAX_INLINE_DEPTH + 5
+    tree = para("".join(f"*{k} " for k in range(n)) + "x" + " *" * n)
+    assert depth(tree) <= 2 * MAX_INLINE_DEPTH + 2
+    assert "".join(json.dumps(tree).split()).count("x") == 1
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "*a " * 50_000,
+        "[" * 100_000,
+        "](" * 50_000,
+        "".join("`" * (k % 50 + 1) + "x" for k in range(20_000)),
+        "> " * 5_000 + "x",
+        "\n".join("  " * k + "- x" for k in range(2_000)),
+        "*" * 5_000 + "x" + "*" * 5_000,
+        "| a " * 5_000 + "|\n" + "|---" * 5_000 + "|",
+    ],
+)
+def test_hostile_text_parses_fast_and_stays_shallow(text):
+    began = time.perf_counter()
+    tree = parse(text)
+    json.dumps(tree)
+    assert time.perf_counter() - began < 2
+    assert depth(tree) < 60

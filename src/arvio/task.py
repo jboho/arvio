@@ -23,7 +23,7 @@ FORMAT = 1
 CANT_TELL = "cant_tell"
 NOTE_HOTKEY = "n"
 FOLLOWUP_KINDS = ("single", "multi", "text", "edit")
-BLOCK_KINDS = ("text", "diff", "fields")
+BLOCK_KINDS = ("text", "markdown", "diff", "fields")
 KEY_RE = re.compile(r"[a-z0-9_]{1,40}")
 HOTKEY_RE = re.compile(r"[a-z0-9]")
 ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,199}")
@@ -304,6 +304,12 @@ BLOCK_SCHEMAS = {
         "title": (STR, False),
         "mono": (BOOL, False),
         "highlight": (STRS, False),
+        "collapsed": (BOOL, False),
+    },
+    "markdown": {
+        "kind": (STR, True),
+        "text": (STR, True),
+        "title": (STR, False),
         "collapsed": (BOOL, False),
     },
     "diff": {

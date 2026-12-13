@@ -112,10 +112,11 @@ Display blocks:
 | Kind | Keys |
 |---|---|
 | `text` | `text`; optional `title`, `mono` (bool), `highlight` (list of phrases of `text`; letters must match, spaces and line breaks may differ), `collapsed` (bool) |
+| `markdown` | `text` (Markdown, see below); optional `title`, `collapsed` |
 | `diff` | `text` (a unified diff); optional `title`, `collapsed` |
 | `fields` | `fields` (list of `[label, value]` string pairs); optional `title`, `collapsed` |
 
-All text is shown as plain text. Nothing is rendered as HTML or Markdown.
+`text`, `diff` and `fields` blocks are shown as plain text. A `markdown` block is rendered from a subset of Markdown: headings, paragraphs, line breaks, fenced code, block quotes, bullet and numbered lists, rules, tables, `*emphasis*`, `**strong**`, `~~strikethrough~~`, `` `code` `` and links. Indented code is not a code block; use a fence. Raw HTML is shown as text, never as HTML. A link works only for `http`, `https` and `mailto`; any other link stays as its source text. An image becomes a link to the image, so the page never loads it. Quotes and lists nested more than 8 deep, and emphasis nested more than 8 deep, are shown as text.
 
 In both JSONL files, a key that appears twice in one object, `NaN` or `Infinity`, and half of a surrogate pair are errors.
 

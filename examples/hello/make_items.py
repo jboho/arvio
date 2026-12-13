@@ -142,6 +142,21 @@ def item(notice, summary, highlight, verdict, reason, line):
             "mono": True,
             "collapsed": True,
         },
+        {
+            "kind": "markdown",
+            "title": "Writer's notes",
+            "text": "### How the summary was written\n\n"
+            "1. Read the notice on the **"
+            f"{line}ern line** board.\n"
+            "2. Kept the one rule a passenger *must* know.\n"
+            "   - Times, platforms and limits stay as written.\n"
+            "   - Station names may be left out.\n\n"
+            "| Notice | Summary |\n|---|--:|\n"
+            f"| {len(notice)} chars | {len(summary)} chars |\n\n"
+            "> Style: one sentence, see the "
+            "[house guide](https://example.com/style). Checked with `wc -c`.",
+            "collapsed": True,
+        },
     ]
     if "Platform 2" in notice:
         display.append(
