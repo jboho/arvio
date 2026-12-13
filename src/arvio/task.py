@@ -159,6 +159,9 @@ class Labels:
     older: set[str] = field(default_factory=set)
     seconds: list[float] = field(default_factory=list)
     last_at: str = ""
+    # Names on label rows under the current card. A row without a name (no
+    # key, or "") names no one: the page always writes one.
+    labelers: set[str] = field(default_factory=set)
 
 
 @dataclass
@@ -948,6 +951,8 @@ def read_labels(
             r = _shape(errs, row, "", LABEL_SCHEMA)
             if r is not None:
                 item_id = r["item_id"]
+                if r["task_version"] == card.version and r.get("labeler"):
+                    labels.labelers.add(r["labeler"])
                 if "seconds" in r:
                     labels.seconds.append(float(r["seconds"]))
                 labels.last_at = max(labels.last_at, r.get("labeled_at", ""))
