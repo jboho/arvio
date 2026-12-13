@@ -3,7 +3,15 @@ import time
 
 import pytest
 
-from arvio.markdown import MAX_COLUMNS, MAX_DEPTH, MAX_INLINE_DEPTH, MAX_TEXT, parse
+from arvio.markdown import (
+    MAX_CELLS,
+    MAX_COLUMNS,
+    MAX_DELIMS,
+    MAX_DEPTH,
+    MAX_INLINE_DEPTH,
+    MAX_TEXT,
+    parse,
+)
 
 
 def para(text):
@@ -11,6 +19,20 @@ def para(text):
     tree = parse(text)
     assert len(tree) == 1 and tree[0]["t"] == "p", tree
     return tree[0]["c"]
+
+
+def page_cells(value):
+    """The table cells the page builds: every row gets the header's count."""
+    if isinstance(value, dict):
+        own = (
+            len(value["head"]) * (1 + len(value["rows"]))
+            if value.get("t") == "table"
+            else 0
+        )
+        return own + sum(map(page_cells, value.values()))
+    if isinstance(value, list):
+        return sum(map(page_cells, value))
+    return 0
 
 
 def depth(value):
@@ -232,6 +254,9 @@ def test_raw_html_stays_text():
         "http://example.com",
         "mailto:sam@example.com",
         "HTTPS://EXAMPLE.COM",
+        "http://192.168.0.1:8080/x",
+        "https://[::1]:8443/",
+        "https://b\u00fccher.example/",
     ],
 )
 def test_links_to_allowed_schemes(href):
@@ -253,6 +278,15 @@ def test_links_to_allowed_schemes(href):
         "[x](http://a.example:99999)",
         "[x](http://[::1)",
         "[x](http:/no-host)",
+        "[x](http:///x)",
+        "[x](http://:80/)",
+        "[x](http://u@/)",
+        "[x](http://999.999.999.999/)",
+        "[x](http://a.1/)",
+        "[x](http://0x7f.1/)",
+        "[x](http://a|b/)",
+        "[x](http://a^b/)",
+        "[x](http://a%41b/)",
         "<javascript:alert(1)>",
     ],
 )
@@ -308,15 +342,29 @@ def test_emphasis_deeper_than_the_limit_is_text():
     assert nodes == ["a " * (n - MAX_INLINE_DEPTH + 1) + "x"]
 
 
+def test_emphasis_markers_past_the_limit_for_the_text_stay_text():
+    tree = parse("\n\n".join(["*a*"] * (MAX_DELIMS // 2 + 1)))
+    assert tree[MAX_DELIMS // 2 - 1] == {"t": "p", "c": [{"t": "em", "c": ["a"]}]}
+    assert tree[-1] == {"t": "p", "c": ["*a*"]}
+
+
+def test_table_rows_past_the_cell_limit_for_the_text_are_text():
+    rows = MAX_CELLS // 2 - 1
+    tree = parse("a|b\n-|-\n" + "x|y\n" * (rows + 3))
+    assert tree[0]["t"] == "table" and len(tree[0]["rows"]) == rows
+    assert tree[1] == {"t": "p", "c": ["x|y\nx|y\nx|y"]}
+    assert parse("a|b\n-|-\n" * (MAX_CELLS // 2 + 1))[-1]["t"] == "p"
+
+
 @pytest.mark.parametrize(
     "text",
     [
         "*a " * 50_000,
         "[" * 100_000,
         "](" * 50_000,
-        "".join("`" * (k % 50 + 1) + "x" for k in range(20_000)),
+        "".join("`" * (k % 50 + 1) + "x" for k in range(7_000)),
         "> " * 5_000 + "x",
-        "\n".join("  " * k + "- x" for k in range(2_000)),
+        "\n".join("  " * k + "- x" for k in range(400)),
         "*" * 5_000 + "x" + "*" * 5_000,
         "| a " * 5_000 + "|\n" + "|---" * 5_000 + "|",
         "# x" + " " * 100_000 + "y",
@@ -331,6 +379,9 @@ def test_emphasis_deeper_than_the_limit_is_text():
         + "|".join(["-"] * MAX_COLUMNS)
         + "\n"
         + "x\n" * 50_000,
+        "\n\n".join(["a_ " * 1_000] * 66),
+        "\n\n".join(["a~~ " * 1_000] * 49),
+        "\n".join(["| a_ " * 60 + "|", "|-" * 60 + "|"] + ["| a_ " * 60 + "|"] * 600),
     ],
 )
 def test_hostile_text_parses_fast_and_stays_shallow(text):
@@ -338,5 +389,7 @@ def test_hostile_text_parses_fast_and_stays_shallow(text):
     tree = parse(text)
     size = len(json.dumps(tree))
     assert time.perf_counter() - began < 2
+    assert len(text) <= MAX_TEXT and tree[0]["t"] != "pre"
     assert depth(tree) < 60
     assert size < 10 * len(text) + 1_000
+    assert page_cells(tree) <= MAX_CELLS

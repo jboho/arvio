@@ -306,7 +306,14 @@ any other link stays as its source text.
 An image becomes a link to the image, so the page never loads it.
 Quotes and lists nested more than 8 deep, and emphasis nested more than 8 deep,
 are shown as text.
-A table with more than 64 columns is shown as text, and a
+A table with more than 64 columns is shown as text.
+In one
+.B markdown
+text, emphasis markers past the first 1,000 stay as typed, and table rows past
+10,000 cells in all are shown as text (each row counts as many cells as its
+header has).
+A link whose destination is longer than 2,048 characters stays text.
+A
 .B markdown
 text longer than 200,000 characters is shown as one code block.
 Not supported: headings underlined with

@@ -715,7 +715,8 @@ function mdInline(nodes) {
       case "br": return h("br");
       case "a": {
         const href = safeHref(n.href);
-        return href ? h("a", { href, title: href, target: "_blank", rel: "noopener noreferrer" }, mdInline(n.c)) : mdInline(n.c);
+        // A link the browser can't read shows as its source, so its destination stays visible.
+        return href ? h("a", { href, title: href, target: "_blank", rel: "noopener noreferrer" }, mdInline(n.c)) : ["[", mdInline(n.c), "](", String(n.href), ")"];
       }
       default: return null;
     }

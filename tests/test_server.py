@@ -720,5 +720,6 @@ def test_page_builds_markdown_from_fixed_tags_only(client):
     assert "[1, 2, 3, 4, 5, 6].includes(n.level)" in code
     assert '["http:", "https:", "mailto:"].includes(url.protocol)' in code
     assert 'rel: "noopener noreferrer"' in code and "title: href" in code
+    assert '["[", mdInline(n.c), "](", String(n.href), ")"]' in code
     block = page[page.find("function renderBlock(") : page.find("function textBody(")]
     assert 'block.kind === "markdown"' in block and "mdBlocks(block.tree)" in block
