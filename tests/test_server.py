@@ -1,6 +1,8 @@
 import http.client
 import json
 import re
+import shlex
+import shutil
 import threading
 
 import pytest
@@ -729,7 +731,7 @@ def test_page_builds_markdown_from_fixed_tags_only(client):
 
 
 def labeled_by(folder, name, count=2, reveal=False):
-    """Append `count` labels written under another name, as that person's page would."""
+    """Append `count` labels carrying another name, with that person's notes."""
     task = load_task(folder)
     rows = [
         {
@@ -798,6 +800,10 @@ def test_a_second_name_cannot_save_a_label_once_another_name_labeled(client, fol
 
 
 def test_finish_never_shows_another_names_answers(client, folder):
+    rows = read_items(folder)
+    for row in rows:
+        row["judge"]["evidence"] = JUDGE_SECRET
+    write_lines(folder / "items.jsonl", rows)
     s = start(client, folder)
     labeled_by(folder, "alice")
     before = log_lines(folder)
@@ -852,5 +858,23 @@ def test_a_blank_name_cannot_label(folder):
             app.start(server.task_id(folder), {})
         assert e.value.status == 409
         assert "set ARVIO_LABELER" in str(e.value)
+    finally:
+        app.close()
+
+
+def test_the_refusal_quotes_a_folder_path_with_a_space(folder, tmp_path):
+    copy = tmp_path / "my task"
+    shutil.copytree(folder, copy)
+    labeled_by(copy, "alice")
+    store.register(copy)
+    quoted = shlex.quote(str(copy))
+    assert quoted != str(copy)
+    app = server.App(labeler="tester")
+    app.open()
+    try:
+        with pytest.raises(server.ApiError) as e:
+            app.start(server.task_id(copy), {})
+        assert e.value.status == 409
+        assert f"arvio add --import {quoted} --name NEW_NAME" in str(e.value)
     finally:
         app.close()
