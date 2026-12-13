@@ -3,7 +3,7 @@ import time
 
 import pytest
 
-from arvio.markdown import MAX_DEPTH, MAX_INLINE_DEPTH, parse
+from arvio.markdown import MAX_COLUMNS, MAX_DEPTH, MAX_INLINE_DEPTH, MAX_TEXT, parse
 
 
 def para(text):
@@ -29,6 +29,21 @@ def test_headings_with_and_without_closing_hashes():
         {"t": "h", "level": 1, "c": ["One"]},
         {"t": "h", "level": 6, "c": ["Six"]},
     ]
+
+
+@pytest.mark.parametrize(
+    ("text", "want"),
+    [
+        ("## a ##   ", ["a"]),
+        ("# a#", ["a#"]),
+        ("# a \\#", ["a #"]),
+        ("### ###", []),
+        ("#", []),
+        ("# a  #  b", ["a  #  b"]),
+    ],
+)
+def test_heading_text_and_its_closing_run(text, want):
+    assert parse(text)[0]["c"] == want
 
 
 def test_a_hash_with_no_space_is_text():
@@ -123,7 +138,7 @@ def test_table_with_alignment_and_short_rows():
             "align": ["left", "center", "right"],
             "head": [["a"], ["b"], ["c"]],
             "rows": [
-                [["1"], ["2"], []],
+                [["1"], ["2"]],
                 [["x | y"], [{"t": "code", "text": "p|q"}], ["3"]],
             ],
         }
@@ -132,6 +147,24 @@ def test_table_with_alignment_and_short_rows():
 
 def test_a_delimiter_row_that_does_not_match_the_header_is_no_table():
     assert parse("a | b\n---")[0]["t"] == "p"
+    assert parse("a | b\n--- | -x-")[0]["t"] == "p"
+    assert parse("a | b\n    --- | ---")[0]["t"] == "p"
+
+
+def test_a_table_wider_than_the_limit_is_text():
+    cols = MAX_COLUMNS + 1
+    assert parse("|".join("a" * cols) + "\n" + "|".join(["-"] * cols))[0]["t"] == "p"
+    assert (
+        parse("|".join("a" * MAX_COLUMNS) + "\n" + "|".join(["-"] * MAX_COLUMNS))[0][
+            "t"
+        ]
+        == "table"
+    )
+
+
+def test_a_text_longer_than_the_limit_is_one_code_block():
+    text = "*a* " * (MAX_TEXT // 4 + 1)
+    assert parse(text) == [{"t": "pre", "text": text}]
 
 
 def test_text_and_crlf_line_ends():
@@ -217,6 +250,9 @@ def test_links_to_allowed_schemes(href):
         "[x](/relative/path)",
         "[x](file:///etc/passwd)",
         "[x](<java script:alert(1)>)",
+        "[x](http://a.example:99999)",
+        "[x](http://[::1)",
+        "[x](http:/no-host)",
         "<javascript:alert(1)>",
     ],
 )
@@ -263,9 +299,13 @@ def test_quotes_deeper_than_the_limit_are_text():
 
 def test_emphasis_deeper_than_the_limit_is_text():
     n = MAX_INLINE_DEPTH + 5
-    tree = para("".join(f"*{k} " for k in range(n)) + "x" + " *" * n)
-    assert depth(tree) <= 2 * MAX_INLINE_DEPTH + 2
-    assert "".join(json.dumps(tree).split()).count("x") == 1
+    nodes, levels = para("*a " * n + "x" + "*" * n), 0
+    while isinstance(nodes[-1], dict):
+        assert nodes[-1]["t"] == "em"
+        nodes, levels = nodes[-1]["c"], levels + 1
+    assert levels == MAX_INLINE_DEPTH
+    # The levels past the limit become their text, without the * markers.
+    assert nodes == ["a " * (n - MAX_INLINE_DEPTH + 1) + "x"]
 
 
 @pytest.mark.parametrize(
@@ -279,11 +319,24 @@ def test_emphasis_deeper_than_the_limit_is_text():
         "\n".join("  " * k + "- x" for k in range(2_000)),
         "*" * 5_000 + "x" + "*" * 5_000,
         "| a " * 5_000 + "|\n" + "|---" * 5_000 + "|",
+        "# x" + " " * 100_000 + "y",
+        "a|b\n-" + " " * 100_000 + "x",
+        "[a](" * 45_000,
+        "![a](" * 35_000,
+        "[a](<" * 35_000,
+        "[a](x '" * 25_000,
+        "`x` " * 45_000 + " a*" * 1_000,
+        "|".join("h" * MAX_COLUMNS)
+        + "\n"
+        + "|".join(["-"] * MAX_COLUMNS)
+        + "\n"
+        + "x\n" * 50_000,
     ],
 )
 def test_hostile_text_parses_fast_and_stays_shallow(text):
     began = time.perf_counter()
     tree = parse(text)
-    json.dumps(tree)
+    size = len(json.dumps(tree))
     assert time.perf_counter() - began < 2
     assert depth(tree) < 60
+    assert size < 10 * len(text) + 1_000

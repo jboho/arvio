@@ -152,7 +152,8 @@ def item_view(item: Item) -> dict:
 def _block_view(block: dict) -> dict:
     view = {k: v for k, v in block.items() if k in BLOCK_SCHEMAS[block["kind"]]}
     if block["kind"] == "markdown":
-        view["tree"] = markdown.parse(block["text"])
+        # The page builds the tree and never reads the text, so it isn't sent.
+        view["tree"] = markdown.parse(view.pop("text"))
     return view
 
 

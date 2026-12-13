@@ -680,7 +680,7 @@ def test_a_markdown_block_arrives_as_a_tree_before_and_after_finish(client, fold
     write_lines(folder / "items.jsonl", rows)
     s = start(client, folder)
     block = s["items"][0]["display"][4]
-    assert set(block) == {"kind", "title", "text", "collapsed", "tree"}
+    assert set(block) == {"kind", "title", "collapsed", "tree"}
     assert block["tree"] == [
         {
             "t": "p",
@@ -719,6 +719,6 @@ def test_page_builds_markdown_from_fixed_tags_only(client):
     ), tags
     assert "[1, 2, 3, 4, 5, 6].includes(n.level)" in code
     assert '["http:", "https:", "mailto:"].includes(url.protocol)' in code
-    assert 'rel: "noopener noreferrer"' in code
+    assert 'rel: "noopener noreferrer"' in code and "title: href" in code
     block = page[page.find("function renderBlock(") : page.find("function textBody(")]
     assert 'block.kind === "markdown"' in block and "mdBlocks(block.tree)" in block

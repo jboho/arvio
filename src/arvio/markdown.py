@@ -6,9 +6,11 @@ spans, links and hard line breaks. Raw HTML stays text. A link is kept only
 for http, https and mailto; any other link stays as its source text. An image
 becomes a link to the image, so the page never loads it.
 
-Every text parses. Limits keep a hostile item from costing much: quotes and
-lists nested deeper than MAX_DEPTH, and emphasis deeper than MAX_INLINE_DEPTH,
-are shown as text.
+Every text parses, in time linear in its length or close to it. Limits keep a
+hostile item from costing much: quotes and lists nested deeper than
+MAX_DEPTH, emphasis deeper than MAX_INLINE_DEPTH and tables wider than
+MAX_COLUMNS are shown as text, and a text longer than MAX_TEXT is one code
+block.
 
 Block nodes: {"t": "p" | "h" | "pre" | "quote" | "ul" | "ol" | "hr" | "table"}.
 Inline nodes: a string, or {"t": "em" | "strong" | "del" | "code" | "a" | "br"}.
@@ -21,21 +23,22 @@ import re
 import string
 import unicodedata
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 MAX_DEPTH = 8
 MAX_INLINE_DEPTH = 8
 MAX_DELIMS = 1000
 MAX_DEST = 2048
+MAX_COLUMNS = 64
+MAX_TEXT = 200_000
 SCHEMES = ("http://", "https://", "mailto:")
 
 FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)$")
-HEADING = re.compile(r" {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$")
+HEADING = re.compile(r" {0,3}(#{1,6})(?:[ \t]+(.*))?$")
 RULE = re.compile(r" {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$")
 QUOTE = re.compile(r" {0,3}> ?(.*)$")
 LIST = re.compile(r"( {0,3})([-*+]|\d{1,9}[.)])( +|$)(.*)$")
-TABLE_DELIM = re.compile(
-    r" {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$"
-)
+DELIM_CELL = re.compile(r":?-+:?")
 AUTOLINK = re.compile(r"<([A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>]*)>")
 EMAIL = re.compile(r"<([A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+)>")
 PUNCT = frozenset(string.punctuation)
@@ -43,6 +46,8 @@ PUNCT = frozenset(string.punctuation)
 
 def parse(text: str) -> list:
     """The block tree for a markdown text."""
+    if len(text) > MAX_TEXT:
+        return [{"t": "pre", "text": text}]
     lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     return _blocks([_expand_indent(line) for line in lines], 0)
 
@@ -91,7 +96,8 @@ def _blocks(lines: list[str], depth: int) -> list:
         if heading := HEADING.match(line):
             flush()
             level = len(heading.group(1))
-            out.append({"t": "h", "level": level, "c": inline(heading.group(2) or "")})
+            text = _heading_text(heading.group(2) or "")
+            out.append({"t": "h", "level": level, "c": inline(text)})
             i += 1
             continue
         if RULE.match(line):
@@ -112,7 +118,7 @@ def _blocks(lines: list[str], depth: int) -> list:
             flush()
             i = _list(lines, i, depth, out)
             continue
-        if i + 1 < n and "|" in line and TABLE_DELIM.match(lines[i + 1]):
+        if i + 1 < n and "|" in line:
             table = _table(lines, i)
             if table is not None:
                 flush()
@@ -123,6 +129,18 @@ def _blocks(lines: list[str], depth: int) -> list:
         i += 1
     flush()
     return out
+
+
+def _heading_text(text: str) -> str:
+    """A heading's text without its closing run of #, found without a regex.
+
+    A regex for the closing run backtracks over every space before it.
+    """
+    text = text.rstrip(" \t")
+    bare = text.rstrip("#")
+    if not bare or bare[-1] in " \t":
+        text = bare
+    return text
 
 
 def _code(lines: list[str], i: int, fence: str, out: list) -> int:
@@ -211,9 +229,18 @@ def _cells(line: str) -> list[str]:
 
 
 def _table(lines: list[str], i: int) -> tuple[dict, int] | None:
+    """A table whose header is line i; None if line i + 1 is no delimiter row.
+
+    Rows keep the cells they have, up to the header's count: the page fills
+    short rows, so a wide header and many short rows stay small here.
+    """
+    if _indent(lines[i + 1]) > 3:
+        return None
     head = _cells(lines[i])
     delim = _cells(lines[i + 1])
-    if len(head) != len(delim):
+    if len(head) != len(delim) or len(head) > MAX_COLUMNS:
+        return None
+    if not all(DELIM_CELL.fullmatch(d) for d in delim):
         return None
     align = []
     for d in delim:
@@ -224,7 +251,7 @@ def _table(lines: list[str], i: int) -> tuple[dict, int] | None:
     rows = []
     i += 2
     while i < len(lines) and lines[i].strip() and not _starts_block(lines[i]):
-        cells = (_cells(lines[i]) + [""] * len(head))[: len(head)]
+        cells = _cells(lines[i])[: len(head)]
         rows.append([inline(c) for c in cells])
         i += 1
     node = {
@@ -302,6 +329,9 @@ def _tokens(s: str, in_link: bool) -> list:
     runs = _code_runs(s)
     pairs = None if in_link else _bracket_pairs(s)
     delims = 0
+    # Characters that failed link attempts may scan in all. Each [ may scan up
+    # to MAX_DEST, so without a budget, "[a](" repeated costs MAX_DEST per [.
+    budget = 4 * len(s) + MAX_DEST
 
     def text() -> None:
         if buf:
@@ -362,8 +392,9 @@ def _tokens(s: str, in_link: bool) -> list:
                 i = m.end()
                 continue
         image = c == "!" and s[i + 1 : i + 2] == "["
-        if (c == "[" or image) and pairs is not None:
-            link = _link(s, i + 1 if image else i, pairs, image)
+        if (c == "[" or image) and pairs is not None and budget > 0:
+            link, spent = _link(s, i + 1 if image else i, pairs, image, budget)
+            budget -= spent
             if link is not None:
                 node, i = link
                 text()
@@ -400,23 +431,40 @@ def _tokens(s: str, in_link: bool) -> list:
 
 
 def _link(
-    s: str, start: int, pairs: dict[int, int], image: bool
-) -> tuple[dict, int] | None:
-    """A link [label](dest "title") whose [ is at start; None if there is none.
+    s: str, start: int, pairs: dict[int, int], image: bool, budget: int
+) -> tuple[tuple[dict, int] | None, int]:
+    """A link [label](dest "title") whose [ is at start, or None if there is
+    none; and how many characters it scanned, at most budget.
 
     A link to anything but http, https or mailto is no link: it stays text.
     """
     close = pairs.get(start)
     if close is None or s[close + 1 : close + 2] != "(":
-        return None
-    k = close + 2
-    n = min(len(s), k + MAX_DEST)
+        return None, 0
+    begin = close + 2
+    dest, k = _target(s, begin, min(len(s), begin + MAX_DEST, begin + budget))
+    spent = k - begin + 1
+    if dest is None:
+        return None, spent
+    href = _safe_href(re.sub(r"\\([!-/:-@\[-`{-~])", r"\1", dest))
+    if href is None:
+        return None, spent
+    label = s[start + 1 : close]
+    kids = inline(label, in_link=True) if label.strip() else [href]
+    if image:
+        kids = ["Image: ", *kids]
+    return ({"t": "a", "href": href, "c": kids}, k + 1), spent
+
+
+def _target(s: str, k: int, n: int) -> tuple[str | None, int]:
+    """The destination of a link whose ( is just before k, scanning no further
+    than n, and where the scan stopped: at the closing ) if there is one."""
     while k < n and s[k] in " \t\n":
         k += 1
     if k < n and s[k] == "<":
         end = s.find(">", k + 1, n)
         if end == -1 or "\n" in s[k + 1 : end]:
-            return None
+            return None, n if end == -1 else end
         dest, k = s[k + 1 : end], end + 1
     else:
         begin, parens = k, 0
@@ -443,35 +491,54 @@ def _link(
         while k < n and s[k] in " \t\n":
             k += 1
     if k >= n or s[k] != ")":
-        return None
-    href = _safe_href(re.sub(r"\\([!-/:-@\[-`{-~])", r"\1", dest))
-    if href is None:
-        return None
-    label = s[start + 1 : close]
-    kids = inline(label, in_link=True) if label.strip() else [href]
-    if image:
-        kids = ["Image: ", *kids]
-    return {"t": "a", "href": href, "c": kids}, k + 1
+        return None, min(k, n)
+    return dest, k
 
 
 def _safe_href(dest: str) -> str | None:
+    """The link if it is http, https or mailto and well formed, else None.
+
+    The page checks again with URL(); a port or host Python can't read would
+    fail there too and lose its destination, so it stays text here.
+    """
     href = dest.strip()
     if any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in href):
         return None
-    return href if href.lower().startswith(SCHEMES) else None
+    if not href.lower().startswith(SCHEMES):
+        return None
+    try:
+        parts = urlsplit(href)
+        parts.port  # noqa: B018 (raises ValueError on a bad port)
+    except ValueError:
+        return None
+    if parts.scheme in ("http", "https") and not parts.hostname:
+        return None
+    return href
 
 
 def _emphasis(tokens: list) -> list:
-    """Pair * _ and ~~ runs into em, strong and del (CommonMark's rules)."""
+    """Pair * _ and ~~ runs into em, strong and del (CommonMark's rules).
+
+    Plain tokens between two runs are kept together as one list, so looking
+    back for an opener costs the number of runs, not the number of tokens.
+    """
+    seq: list = []
+    for t in tokens:
+        if isinstance(t, _Delim):
+            seq.append(t)
+        elif seq and isinstance(seq[-1], list):
+            seq[-1].append(t)
+        else:
+            seq.append([t])
     k = 0
-    while k < len(tokens):
-        closer = tokens[k]
+    while k < len(seq):
+        closer = seq[k]
         if not isinstance(closer, _Delim) or not closer.can_close:
             k += 1
             continue
         j = k - 1
         while j >= 0:
-            o = tokens[j]
+            o = seq[j]
             if isinstance(o, _Delim) and o.ch == closer.ch and o.can_open and o.n:
                 odd = (o.can_close or closer.can_open) and (
                     (o.orig + closer.orig) % 3 == 0
@@ -482,27 +549,30 @@ def _emphasis(tokens: list) -> list:
             j -= 1
         if j < 0:
             if not closer.can_open:
-                tokens[k] = closer.text()
+                seq[k] = [closer.text()]
             k += 1
             continue
-        opener = tokens[j]
+        opener = seq[j]
         use = 2 if opener.n >= 2 and closer.n >= 2 else 1
         kind = "del" if closer.ch == "~" else "strong" if use == 2 else "em"
-        node = {"t": kind, "c": _merge(_as_text(t) for t in tokens[j + 1 : k])}
+        node = {"t": kind, "c": _flat(seq[j + 1 : k])}
         opener.n -= use
         closer.n -= use
-        tokens[j + 1 : k] = [node]
+        seq[j + 1 : k] = [[node]]
         k = j + 2
         if opener.n == 0:
-            del tokens[j]
+            del seq[j]
             k -= 1
         if closer.n == 0:
-            del tokens[k]
-    return _merge(_as_text(t) for t in tokens)
+            del seq[k]
+    return _flat(seq)
 
 
-def _as_text(token):
-    return token.text() if isinstance(token, _Delim) else token
+def _flat(seq: list) -> list:
+    """Inline nodes from runs and lists of tokens; a run left over is text."""
+    return _merge(
+        t for part in seq for t in (part if isinstance(part, list) else [part.text()])
+    )
 
 
 def _merge(tokens) -> list:

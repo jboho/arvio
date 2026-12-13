@@ -698,7 +698,7 @@ function mdBlock(n) {
       const cell = (tag, c, k) => h(tag, { class: ["left", "center", "right"].includes(n.align[k]) ? "al-" + n.align[k] : null }, mdInline(c));
       return h("div", { class: "md-table" }, h("table", {},
         h("thead", {}, h("tr", {}, n.head.map((c, k) => cell("th", c, k)))),
-        h("tbody", {}, n.rows.map((row) => h("tr", {}, row.map((c, k) => cell("td", c, k)))))));
+        h("tbody", {}, n.rows.map((row) => h("tr", {}, n.head.map((_, k) => cell("td", row[k] || [], k)))))));
     }
     default: return null;
   }
@@ -715,7 +715,7 @@ function mdInline(nodes) {
       case "br": return h("br");
       case "a": {
         const href = safeHref(n.href);
-        return href ? h("a", { href, target: "_blank", rel: "noopener noreferrer" }, mdInline(n.c)) : mdInline(n.c);
+        return href ? h("a", { href, title: href, target: "_blank", rel: "noopener noreferrer" }, mdInline(n.c)) : mdInline(n.c);
       }
       default: return null;
     }

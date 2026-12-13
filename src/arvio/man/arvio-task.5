@@ -306,6 +306,18 @@ any other link stays as its source text.
 An image becomes a link to the image, so the page never loads it.
 Quotes and lists nested more than 8 deep, and emphasis nested more than 8 deep,
 are shown as text.
+A table with more than 64 columns is shown as text, and a
+.B markdown
+text longer than 200,000 characters is shown as one code block.
+Not supported: headings underlined with
+.B ===
+or
+.B \-\-\-
+(write
+.B #
+instead), reference links, and bare URLs, which stay text (write
+.B <https://...>
+or a link).
 .PP
 In both JSONL files, a key that appears twice in one object, \fBNaN\fR, \fBInfinity\fR, and half of a surrogate pair are errors.
 .PP
