@@ -84,7 +84,7 @@ The inbox and the imported tasks live in `~/.arvio`. The page has an Active and 
 ## Known gaps
 
 - Windows isn't supported: arvio locks files with `fcntl`, which Windows doesn't have.
-- One labeler per task. arvio writes each label's name but doesn't keep labels apart by it: a second person's label replaces the first one, and items someone else labeled don't show as waiting. There is no agreement score between labelers.
+- One person per task folder. The page refuses to label a folder that holds another name's labels under the current card; a second person labels a copy (`arvio add --import DIR --name NEW_NAME`). arvio can't compare two people's labels yet.
 - Markdown renders only in a `markdown` block. A `text` block, which is what existing exporters write, shows it raw.
 - On a phone, reaching the choices takes a long scroll and the header is cut off.
 - The time estimate uses the card's `seconds_per_item` until you have labeled 3 items in that task.

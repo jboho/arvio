@@ -469,7 +469,10 @@ async function showInbox() {
     h("div", { class: "intro" }, h("h1", {}, active ? "Inbox" : "Archived"),
       h("p", { class: "sub" }, active
         ? `${plural(waiting, "item")} waiting in ${plural(shown.length, "task")}`
-        : plural(shown.length, "archived task"))),
+        : plural(shown.length, "archived task")),
+      h("p", { class: "sub" }, data.labeler
+        ? `Labeling as ${data.labeler}`
+        : "arvio has no name for you. Set ARVIO_LABELER in your terminal and start arvio again.")),
     inbox.length > 0 && h("div", { class: "actions tabs" },
       button(`Active ${inbox.length - archivedCount}`, () => switchView("active"), { primary: active, small: true }),
       button(`Archived ${archivedCount}`, () => switchView("archived"), { primary: !active, small: true })),
@@ -483,11 +486,11 @@ async function showInbox() {
 
 function unfinished(t) { return t.unfinished === true; }
 
-// Tasks with work left come first; the sort is stable, so the registry order holds within each group.
+// Tasks you can work on come first; the sort is stable, so the registry order holds within each group.
 function visibleTasks() {
   return inbox
     .filter((t) => !!t.archived === (inboxView === "archived"))
-    .sort((a, b) => unfinished(b) - unfinished(a));
+    .sort((a, b) => (unfinished(b) && !b.problem) - (unfinished(a) && !a.problem));
 }
 
 function switchView(view) { inboxView = view; showInbox(); }
@@ -502,7 +505,7 @@ function moveButton(t) {
   return button(t.archived ? "Move to active" : "Archive", () => setArchived(t.id, !t.archived), { small: true });
 }
 
-function startable(t) { return !t.archived && unfinished(t); }
+function startable(t) { return !t.archived && !t.problem && unfinished(t); }
 
 function taskPanel(t, n) {
   if (t.problem) {

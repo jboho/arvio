@@ -1,7 +1,7 @@
 import json
 
 import pytest
-from conftest import EXAMPLE, read_items, write_lines
+from conftest import EXAMPLE, finish_task, read_items, write_lines
 
 from arvio.task import Problem, TaskError, check_task, load_task
 
@@ -562,3 +562,115 @@ def test_a_markdown_block_is_checked_and_kept_as_written(task_dir):
     task, problems = check_task(task_dir)
     assert problems == []
     assert task.item(rows[0]["id"]).display[4] == block
+
+
+def test_labelers_lists_the_names_on_label_rows_under_the_current_card(task_dir):
+    task = load_task(task_dir)
+    a, b = task.items[0].id, task.items[1].id
+    older = {**label(task, b, labeler="carol"), "task_version": "000000000000"}
+    write_lines(
+        task_dir / "labels.jsonl",
+        [
+            label(task, a, labeler="alice"),
+            label(task, b, labeler="alice"),
+            label(task, b, labeler="bob"),
+            older,
+            label(task, a, "cant_tell"),
+            label(task, b, labeler=""),
+        ],
+    )
+    labels = load_task(task_dir).labels
+    assert labels.labelers == {"alice", "bob"}
+    assert labels.current[a]["answer"] == "cant_tell"
+
+
+def test_labelers_trims_names_and_skips_blank_ones(task_dir):
+    task = load_task(task_dir)
+    a, b, c = (i.id for i in task.items[:3])
+    write_lines(
+        task_dir / "labels.jsonl",
+        [
+            label(task, a, labeler=" alice "),
+            label(task, b, labeler="alice"),
+            label(task, c, labeler="   "),
+        ],
+    )
+    assert load_task(task_dir).labels.labelers == {"alice"}
+
+
+def test_labelers_skips_names_under_an_older_card_that_sorts_after_this_one(task_dir):
+    task = load_task(task_dir)
+    assert "ffffffffffff" > task.card.version
+    a, b = task.items[0].id, task.items[1].id
+    write_lines(
+        task_dir / "labels.jsonl",
+        [
+            {**label(task, b, labeler="carol"), "task_version": "ffffffffffff"},
+            label(task, a, labeler="alice"),
+        ],
+    )
+    assert load_task(task_dir).labels.labelers == {"alice"}
+
+
+def test_labelers_counts_a_name_on_a_row_after_its_reveal(task_dir):
+    task = load_task(task_dir)
+    a = task.items[0].id
+    reveal = {"kind": "reveal", "item_ids": [a], "task_version": task.card.version}
+    write_lines(
+        task_dir / "labels.jsonl",
+        [label(task, a, labeler="alice"), reveal, label(task, a, labeler="bob")],
+    )
+    assert load_task(task_dir).labels.labelers == {"alice", "bob"}
+
+
+def test_the_latest_label_per_item_wins_whoever_wrote_it(task_dir):
+    task = load_task(task_dir)
+    a = task.items[0].id
+    write_lines(
+        task_dir / "labels.jsonl",
+        [label(task, a, labeler="alice"), label(task, a, labeler="bob")],
+    )
+    labels = load_task(task_dir).labels
+    assert labels.current[a]["labeler"] == "bob"
+    assert labels.labelers == {"alice", "bob"}
+
+
+def test_a_log_with_no_names_has_no_labelers(task_dir):
+    finish_task(task_dir)
+    assert load_task(task_dir).labels.labelers == set()
+
+
+def test_check_warns_when_one_folder_has_labels_from_two_names(task_dir):
+    task = load_task(task_dir)
+    a, b = task.items[0].id, task.items[1].id
+    write_lines(
+        task_dir / "labels.jsonl",
+        [label(task, a, labeler="bob"), label(task, b, labeler="alice")],
+    )
+    found = warnings(task_dir)
+    assert len(found) == 1
+    assert f"{task_dir / 'labels.jsonl'}: warning: labels from 2 people" in found[0]
+    assert "(alice, bob)" in found[0]
+
+
+def test_no_named_labels_means_no_people_warning(task_dir):
+    assert not (task_dir / "labels.jsonl").exists()
+    assert not any("labels from" in w for w in warnings(task_dir))
+    task = load_task(task_dir)
+    a, b = task.items[0].id, task.items[1].id
+    write_lines(
+        task_dir / "labels.jsonl",
+        [label(task, a), label(task, b, labeler="")],
+    )
+    assert load_task(task_dir).labels.labelers == set()
+    assert not any("labels from" in w for w in warnings(task_dir))
+
+
+def test_one_name_gives_no_warning(task_dir):
+    task = load_task(task_dir)
+    a, b = task.items[0].id, task.items[1].id
+    write_lines(
+        task_dir / "labels.jsonl",
+        [label(task, a, labeler="alice"), label(task, b, labeler="alice")],
+    )
+    assert warnings(task_dir) == []

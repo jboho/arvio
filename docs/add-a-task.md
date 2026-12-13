@@ -103,7 +103,7 @@ arvio checks the whole folder before it shows anything. When it finds a problem,
 
 ![The inbox with a second task whose panel says "this task has errors; run arvio check on its folder", and a "What does this mean?" link.](images/add-a-task-problem.png)
 
-These are the three problems people hit most.
+These are the four problems people hit most.
 
 ### "not valid JSON"
 
@@ -134,6 +134,16 @@ arvio: another arvio is already running for this inbox; use that page, or stop i
 **What it means:** arvio is already running somewhere, maybe in a terminal you forgot. Only one arvio can use an inbox at a time, so that your labels are never saved twice. On the page, a task that another arvio has open says "open in another arvio".
 
 **Fix:** go to the terminal where arvio is running and use its page, or press Ctrl-C there to stop it. Then run `arvio` again.
+
+### "already has labels from"
+
+```
+This task already has labels from alice, and you are labeling as bob. ...
+```
+
+**What it means:** a task folder holds one person's labels. Someone else (the name shown) has already labeled this task under its current card, and arvio is running under your name, so the page won't let you start, save or finish here. The inbox shows this message in place of Start.
+
+**Fix:** to label the task too, make your own copy with `arvio add --import DIR --name NEW_NAME`, then label that copy. If the name shown is yours (say, from another computer), quit arvio and start it again with `ARVIO_LABELER` set to that name. If the message lists two or more names, a restart won't help: make a copy, and take the old folder off your inbox with `arvio remove DIR` (its files stay).
 
 ### Something else
 

@@ -159,6 +159,9 @@ class Labels:
     older: set[str] = field(default_factory=set)
     seconds: list[float] = field(default_factory=list)
     last_at: str = ""
+    # Trimmed names on label rows under the current card. A row with no labeler
+    # key or a blank one (hand-written, or no login name found) names no one.
+    labelers: set[str] = field(default_factory=set)
 
 
 @dataclass
@@ -948,6 +951,9 @@ def read_labels(
             r = _shape(errs, row, "", LABEL_SCHEMA)
             if r is not None:
                 item_id = r["item_id"]
+                name = r.get("labeler", "").strip()
+                if r["task_version"] == card.version and name:
+                    labels.labelers.add(name)
                 if "seconds" in r:
                     labels.seconds.append(float(r["seconds"]))
                 labels.last_at = max(labels.last_at, r.get("labeled_at", ""))
@@ -981,6 +987,18 @@ def read_labels(
         for e in errs:
             note(n, e)
     labels.older = older - labels.current.keys()
+    if len(labels.labelers) > 1:
+        names = ", ".join(sorted(labels.labelers))
+        problems.append(
+            Problem(
+                file,
+                None,
+                f"labels from {len(labels.labelers)} people ({names}) under this "
+                "card; a task folder holds one person's labels, and the latest "
+                "label per item counts whoever wrote it",
+                warning=True,
+            )
+        )
     return (None if any(not p.warning for p in problems) else labels), problems
 
 

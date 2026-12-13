@@ -55,6 +55,26 @@ def test_check_fails_closed_with_file_and_line(task_dir, capsys):
     assert f"guide: {GUIDE_URL}" in out.out
 
 
+def test_check_warns_about_two_names_and_still_passes(task_dir, capsys):
+    task = load_task(task_dir)
+    rows = [
+        {
+            "kind": "label",
+            "item_id": item.id,
+            "item_hash": item.hash,
+            "task_version": task.card.version,
+            "answer": "match",
+            "labeler": name,
+        }
+        for item, name in zip(task.items[:2], ["alice", "bob"], strict=True)
+    ]
+    write_lines(task_dir / "labels.jsonl", rows)
+    assert main(["check", str(task_dir)]) == 0
+    out = capsys.readouterr()
+    assert "warning: labels from 2 people (alice, bob)" in out.err
+    assert out.out.startswith("ok: 12 items, 2 labeled")
+
+
 def test_check_on_a_missing_folder(tmp_path, capsys):
     assert main(["check", str(tmp_path / "nope")]) == 1
     assert "not a folder" in capsys.readouterr().err

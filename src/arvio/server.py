@@ -16,6 +16,7 @@ import hmac
 import json
 import os
 import secrets
+import shlex
 import sys
 import threading
 import traceback
@@ -93,7 +94,9 @@ def order_key(version: str, item_id: str) -> str:
 
 def labeler_name() -> str:
     try:
-        return os.environ.get("ARVIO_LABELER") or getpass.getuser()
+        return (
+            os.environ.get("ARVIO_LABELER") or ""
+        ).strip() or getpass.getuser().strip()
     except (OSError, KeyError, ImportError):
         # getpass raises KeyError before Python 3.13 when the uid has no
         # passwd entry (some containers), and ImportError without pwd.
@@ -245,10 +248,15 @@ class App:
                 task, _ = check_task(folder)
                 if task is None:
                     view["problem"] = BROKEN
+                elif self.labeler and (refusal := self._labeler_refusal(task)):
+                    view["problem"] = refusal
+                    # Not `waiting`: this person can't label it.
+                    # The page reads this to hide Archive.
+                    view["unfinished"] = task.unfinished()
                 else:
                     view.update(task.summary())
             tasks.append(view)
-        return {"tasks": tasks}
+        return {"tasks": tasks, "labeler": self.labeler}
 
     def _task(self, tid: str) -> Task:
         folder = self.folders.get(tid)
@@ -260,6 +268,48 @@ class App:
         if task is None:
             raise ApiError(409, BROKEN)
         return task
+
+    def _labeler_refusal(self, task: Task) -> str | None:
+        """Why this name can't label this task, or None."""
+        if not self.labeler:
+            return (
+                "arvio has no name for you; set ARVIO_LABELER in your terminal "
+                "and start arvio again"
+            )
+        others = sorted(task.labels.labelers - {self.labeler})
+        if not others:
+            return None
+        path = shlex.quote(str(task.dir))
+        if len(task.labels.labelers) > 1:
+            # With two or more names on the folder, a restart under any one of
+            # them still leaves another, so don't suggest it.
+            names = ", ".join(sorted(task.labels.labelers))
+            return (
+                f"This task already has labels from {names}, and you are "
+                f"labeling as {self.labeler}. A task folder holds one "
+                "person's labels, so arvio won't add to it, and starting "
+                "arvio under one of those names won't help. To label it, "
+                "make your own copy in your terminal: "
+                f"arvio add --import {path} --name NEW_NAME. To take this "
+                f"folder off your inbox, run arvio remove {path}."
+            )
+        return (
+            f"This task already has labels from {', '.join(others)}, and you "
+            f"are labeling as {self.labeler}. A task folder holds one "
+            "person's labels. To label it too, make your own copy in your "
+            f"terminal: arvio add --import {path} "
+            f"--name NEW_NAME. If {others[0]} is you, quit arvio and start it "
+            "again with ARVIO_LABELER set to that name."
+        )
+
+    def _check_labeler(self, task: Task) -> None:
+        """One person per folder: refuse a name other than the one on its labels.
+
+        Checked on start, label and finish, so a second person never reaches
+        Finish, which would reveal and show the first person's labels.
+        """
+        if message := self._labeler_refusal(task):
+            raise ApiError(409, message)
 
     def _session(self, tid: str, sid: Any) -> Session:
         s = self.sessions.get(sid) if isinstance(sid, str) else None
@@ -301,6 +351,7 @@ class App:
     def start(self, tid: str, body: dict) -> dict:
         _no_unknown_keys(body, set())
         task = self._task(tid)
+        self._check_labeler(task)
         if self._is_archived(tid):
             raise ApiError(409, "this task is archived; move it back to active first")
         waiting = sorted(
@@ -343,6 +394,7 @@ class App:
         task = self._task(tid)
         if task.card.version != session.version:
             raise ApiError(409, "the task card changed; go back to the inbox")
+        self._check_labeler(task)
         item = task.item(item_id)
         if item is None or item.hash != body.get("item_hash"):
             raise ApiError(409, "this item changed on disk; go back to the inbox")
@@ -381,6 +433,7 @@ class App:
         task = self._task(tid)
         if task.card.version != session.version:
             raise ApiError(409, "the task card changed; go back to the inbox")
+        self._check_labeler(task)
         rank = {item_id: n for n, item_id in enumerate(session.item_ids)}
         ids = sorted(
             (i for i in task.labels.current if i not in task.labels.revealed),
