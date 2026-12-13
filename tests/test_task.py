@@ -598,6 +598,20 @@ def test_labelers_trims_names_and_skips_blank_ones(task_dir):
     assert load_task(task_dir).labels.labelers == {"alice"}
 
 
+def test_labelers_skips_names_under_an_older_card_that_sorts_after_this_one(task_dir):
+    task = load_task(task_dir)
+    assert "ffffffffffff" > task.card.version
+    a, b = task.items[0].id, task.items[1].id
+    write_lines(
+        task_dir / "labels.jsonl",
+        [
+            {**label(task, b, labeler="carol"), "task_version": "ffffffffffff"},
+            label(task, a, labeler="alice"),
+        ],
+    )
+    assert load_task(task_dir).labels.labelers == {"alice"}
+
+
 def test_labelers_counts_a_name_on_a_row_after_its_reveal(task_dir):
     task = load_task(task_dir)
     a = task.items[0].id
@@ -625,6 +639,19 @@ def test_check_warns_when_one_folder_has_labels_from_two_names(task_dir):
     assert len(found) == 1
     assert f"{task_dir / 'labels.jsonl'}: warning: labels from 2 people" in found[0]
     assert "(alice, bob)" in found[0]
+
+
+def test_no_named_labels_means_no_people_warning(task_dir):
+    assert not (task_dir / "labels.jsonl").exists()
+    assert not any("labels from" in w for w in warnings(task_dir))
+    task = load_task(task_dir)
+    a, b = task.items[0].id, task.items[1].id
+    write_lines(
+        task_dir / "labels.jsonl",
+        [label(task, a), label(task, b, labeler="")],
+    )
+    assert load_task(task_dir).labels.labelers == set()
+    assert not any("labels from" in w for w in warnings(task_dir))
 
 
 def test_one_name_gives_no_warning(task_dir):
