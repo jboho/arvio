@@ -66,7 +66,7 @@ def test_check_warns_about_two_names_and_still_passes(task_dir, capsys):
             "answer": "match",
             "labeler": name,
         }
-        for item, name in zip(task.items, ["alice", "bob"], strict=False)
+        for item, name in zip(task.items[:2], ["alice", "bob"], strict=True)
     ]
     write_lines(task_dir / "labels.jsonl", rows)
     assert main(["check", str(task_dir)]) == 0
