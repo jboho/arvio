@@ -986,6 +986,18 @@ def read_labels(
         for e in errs:
             note(n, e)
     labels.older = older - labels.current.keys()
+    if len(labels.labelers) > 1:
+        names = ", ".join(sorted(labels.labelers))
+        problems.append(
+            Problem(
+                file,
+                None,
+                f"labels from {len(labels.labelers)} people ({names}) under this "
+                "card; a task folder holds one person's labels, and the latest "
+                "label per item counts whoever wrote it",
+                warning=True,
+            )
+        )
     return (None if any(not p.warning for p in problems) else labels), problems
 
 

@@ -587,3 +587,26 @@ def test_labelers_lists_the_names_on_label_rows_under_the_current_card(task_dir)
 def test_a_log_with_no_names_has_no_labelers(task_dir):
     finish_task(task_dir)
     assert load_task(task_dir).labels.labelers == set()
+
+
+def test_check_warns_when_one_folder_has_labels_from_two_names(task_dir):
+    task = load_task(task_dir)
+    a, b = task.items[0].id, task.items[1].id
+    write_lines(
+        task_dir / "labels.jsonl",
+        [label(task, a, labeler="bob"), label(task, b, labeler="alice")],
+    )
+    found = warnings(task_dir)
+    assert len(found) == 1
+    assert f"{task_dir / 'labels.jsonl'}: warning: labels from 2 people" in found[0]
+    assert "(alice, bob)" in found[0]
+
+
+def test_one_name_gives_no_warning(task_dir):
+    task = load_task(task_dir)
+    a, b = task.items[0].id, task.items[1].id
+    write_lines(
+        task_dir / "labels.jsonl",
+        [label(task, a, labeler="alice"), label(task, b, labeler="alice")],
+    )
+    assert warnings(task_dir) == []
