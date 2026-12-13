@@ -249,7 +249,7 @@ class App:
                 else:
                     view.update(task.summary())
             tasks.append(view)
-        return {"tasks": tasks}
+        return {"tasks": tasks, "labeler": self.labeler}
 
     def _task(self, tid: str) -> Task:
         folder = self.folders.get(tid)

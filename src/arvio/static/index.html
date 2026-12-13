@@ -469,7 +469,10 @@ async function showInbox() {
     h("div", { class: "intro" }, h("h1", {}, active ? "Inbox" : "Archived"),
       h("p", { class: "sub" }, active
         ? `${plural(waiting, "item")} waiting in ${plural(shown.length, "task")}`
-        : plural(shown.length, "archived task"))),
+        : plural(shown.length, "archived task")),
+      h("p", { class: "sub" }, data.labeler
+        ? `Labeling as ${data.labeler}`
+        : "arvio has no name for you. Set ARVIO_LABELER in your terminal and start arvio again.")),
     inbox.length > 0 && h("div", { class: "actions tabs" },
       button(`Active ${inbox.length - archivedCount}`, () => switchView("active"), { primary: active, small: true }),
       button(`Archived ${archivedCount}`, () => switchView("archived"), { primary: !active, small: true })),

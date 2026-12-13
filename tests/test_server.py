@@ -878,3 +878,11 @@ def test_the_refusal_quotes_a_folder_path_with_a_space(folder, tmp_path):
         assert f"arvio add --import {quoted} --name NEW_NAME" in str(e.value)
     finally:
         app.close()
+
+
+def test_the_inbox_says_who_is_labeling(client):
+    assert client.ok("GET", "/inbox")["labeler"] == "tester"
+    _, _, page = client.raw("GET", "/", token=False)
+    text = page.decode()
+    assert "`Labeling as ${data.labeler}`" in text
+    assert "arvio has no name for you. Set ARVIO_LABELER" in text
