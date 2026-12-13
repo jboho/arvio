@@ -893,6 +893,25 @@ def test_the_inbox_marks_a_task_the_server_would_refuse(folder):
     assert "waiting" not in views[0]
 
 
+def test_a_refused_task_with_work_left_says_it_is_unfinished(folder):
+    labeled_by(folder, "alice")
+    with serving(folder, "tester") as client:
+        view = client.ok("GET", "/inbox")["tasks"][0]
+    assert "problem" in view
+    assert view["unfinished"] is True
+    assert "waiting" not in view
+
+
+def test_a_refused_task_with_nothing_left_is_not_unfinished(folder):
+    count = len(load_task(folder).items)
+    labeled_by(folder, "alice", count=count, reveal=True)
+    with serving(folder, "tester") as client:
+        view = client.ok("GET", "/inbox")["tasks"][0]
+    assert "already has labels from alice" in view["problem"]
+    assert view["unfinished"] is False
+    assert "waiting" not in view
+
+
 def test_the_inbox_shows_a_task_labeled_by_the_same_name(folder):
     labeled_by(folder, "tester")
     with serving(folder, "tester") as client:
