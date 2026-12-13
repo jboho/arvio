@@ -1,3 +1,5 @@
+import contextlib
+import getpass
 import http.client
 import json
 import re
@@ -62,10 +64,10 @@ def folder(task_dir):
     return load_task(task_dir).dir
 
 
-@pytest.fixture
-def served(folder):
+@contextlib.contextmanager
+def serving(folder, labeler):
     store.register(folder)
-    app = server.App(labeler="tester")
+    app = server.App(labeler=labeler)
     app.open()
     httpd = server.make_server(app)
     # A short poll, so shutdown() returns quickly after each test.
@@ -73,10 +75,18 @@ def served(folder):
         target=httpd.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True
     )
     thread.start()
-    yield Client(app)
-    httpd.shutdown()
-    httpd.server_close()
-    app.close()
+    try:
+        yield Client(app)
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+        app.close()
+
+
+@pytest.fixture
+def served(folder):
+    with serving(folder, "tester") as c:
+        yield c
 
 
 @pytest.fixture
@@ -884,5 +894,22 @@ def test_the_inbox_says_who_is_labeling(client):
     assert client.ok("GET", "/inbox")["labeler"] == "tester"
     _, _, page = client.raw("GET", "/", token=False)
     text = page.decode()
-    assert "`Labeling as ${data.labeler}`" in text
-    assert "arvio has no name for you. Set ARVIO_LABELER" in text
+    assert re.search(
+        r"data\.labeler\s*\?\s*`Labeling as \$\{data\.labeler\}`\s*:\s*"
+        r'"arvio has no name for you\. Set ARVIO_LABELER',
+        text,
+    )
+
+
+def test_the_inbox_answers_with_a_blank_name(folder):
+    with serving(folder, "") as client:
+        status, data = client.call("GET", "/inbox")
+    assert status == 200
+    assert data["labeler"] == ""
+
+
+def test_a_name_of_only_spaces_is_no_name(monkeypatch):
+    monkeypatch.setenv("ARVIO_LABELER", "   ")
+    assert server.labeler_name() == getpass.getuser().strip()
+    monkeypatch.setenv("ARVIO_LABELER", " alice ")
+    assert server.labeler_name() == "alice"

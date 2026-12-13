@@ -94,7 +94,9 @@ def order_key(version: str, item_id: str) -> str:
 
 def labeler_name() -> str:
     try:
-        return os.environ.get("ARVIO_LABELER") or getpass.getuser()
+        return (
+            os.environ.get("ARVIO_LABELER") or ""
+        ).strip() or getpass.getuser().strip()
     except (OSError, KeyError, ImportError):
         # getpass raises KeyError before Python 3.13 when the uid has no
         # passwd entry (some containers), and ImportError without pwd.
