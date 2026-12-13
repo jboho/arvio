@@ -270,12 +270,10 @@ To label the task too, make your own copy with
 If the other name is yours, quit arvio and start it again with
 .B ARVIO_LABELER
 set to it.
-When the folder already has labels from several names, yours among them, the page says so and offers only the copy;
-splitting
-.I labels.jsonl
-by its
-.I labeler
-field by hand keeps the labels already there.
+When the folder already has labels from two or more names, a restart can't help, so the page offers only the copy;
+.B arvio remove
+.I DIR
+takes the old folder off your inbox and leaves its files alone.
 .IP \(bu 2
 Finishing the session writes one reveal row for every item labeled under the current card that is not yet revealed, including items left from a session you closed early.
 Only then does the page show the judge's answers.

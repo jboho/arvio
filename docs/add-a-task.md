@@ -143,7 +143,7 @@ This task already has labels from alice, and you are labeling as bob. ...
 
 **What it means:** a task folder holds one person's labels. Someone else (the name shown) has already labeled this task under its current card, and arvio is running under your name, so the page won't let you start, save or finish here. The inbox shows this message in place of Start.
 
-**Fix:** to label the task too, make your own copy with `arvio add --import DIR --name NEW_NAME`, then label that copy. If the name shown is yours (say, from another computer), quit arvio and start it again with `ARVIO_LABELER` set to that name. If the message lists your own name among several, a restart won't help: make a copy, or split `labels.jsonl` by its `labeler` field by hand.
+**Fix:** to label the task too, make your own copy with `arvio add --import DIR --name NEW_NAME`, then label that copy. If the name shown is yours (say, from another computer), quit arvio and start it again with `ARVIO_LABELER` set to that name. If the message lists two or more names, a restart won't help: make a copy, and take the old folder off your inbox with `arvio remove DIR` (its files stay).
 
 ### Something else
 

@@ -793,8 +793,10 @@ def test_the_refusal_lists_every_other_name(client, folder):
     labeled_by(folder, "bob", count=1)
     labeled_by(folder, "alice", count=1)
     _, data = client.call("POST", f"/tasks/{tid(folder)}/sessions")
-    assert "already has labels from alice, bob" in data["error"]
-    assert "If one of those names is you" in data["error"]
+    message = data["error"]
+    assert "already has labels from alice, bob" in message
+    assert "start it again" not in message
+    assert "arvio remove" in message
 
 
 def test_a_folder_with_two_names_does_not_send_you_round_in_circles(client, folder):
@@ -803,9 +805,9 @@ def test_a_folder_with_two_names_does_not_send_you_round_in_circles(client, fold
     status, data = client.call("POST", f"/tasks/{tid(folder)}/sessions")
     assert status == 409
     message = data["error"]
-    assert "alice" in message and "tester" in message
+    assert "labels from alice, tester" in message
     assert "arvio add --import" in message
-    assert "labels.jsonl" in message
+    assert "arvio remove" in message
     assert "start it again" not in message
     (view,) = client.ok("GET", "/inbox")["tasks"]
     assert view["problem"] == message
