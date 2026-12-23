@@ -272,11 +272,29 @@ textarea:focus, input[type="text"]:focus { outline: none; border-color: var(--k-
 .row .id { font-family: var(--font-mono); font-size: var(--t-mini); color: var(--k-lo); }
 
 @media (max-width: 860px) {
-  .work { grid-template-columns: 1fr; }
-  .side { position: static; max-height: none; }
+  /* The title gets a row of its own; on the inbox it is empty and takes none. */
+  .bar { flex-wrap: wrap; gap: 4px 10px; height: auto; min-height: var(--bar-h); padding: 8px 16px; }
+  .bar .grow { display: none; }
+  .progress { margin-left: auto; }
+  .crumb { order: 1; flex: 0 0 100%; }
+  .crumb:empty { display: none; }
+  /* The answer stays at the bottom of the screen, and its panel body scrolls.
+     .side has to step aside: a sticky box can't leave its parent, and .side
+     only starts below the item. */
+  .work { display: flex; flex-direction: column; align-items: stretch; }
+  .side { display: contents; }
+  .answer { position: sticky; bottom: 0; z-index: 4; gap: 0; max-height: 60vh; max-height: 60dvh; padding-top: 10px; background: var(--k-stage); border-top: 1px solid var(--k-hair); }
+  .answer > .dock { border-top: 0; }
+  /* Keeps what the page scrolls to above the answer. */
+  .content :is(mark, a, summary) { scroll-margin-bottom: 60vh; scroll-margin-bottom: 60dvh; }
   .versus { grid-template-columns: 1fr; }
   /* Safari zooms in on any text box under 16 px, so keep boxes at 16 px on phones. */
   textarea, input[type="text"] { font-size: 16px; }
+}
+/* A phone held sideways is too short to share between the item and the answer. */
+@media (max-width: 860px) and (max-height: 500px) {
+  .answer { position: static; max-height: none; }
+  .content :is(mark, a, summary) { scroll-margin-bottom: 0; }
 }
 </style>
 </head>
@@ -762,7 +780,9 @@ function showItem() {
   window.scrollTo(0, 0);
   const mark = $app.querySelector(".content mark");
   // On a long item the first highlight can start below the screen; scroll only then.
-  if (mark && mark.getBoundingClientRect().bottom > window.innerHeight) mark.scrollIntoView({ block: "center" });
+  // On a phone the answer covers the bottom of the screen.
+  const floor = getComputedStyle(S.$answer).position === "sticky" ? S.$answer.getBoundingClientRect().top : window.innerHeight;
+  if (mark && mark.getBoundingClientRect().bottom > floor) mark.scrollIntoView({ block: "center" });
   document.activeElement && document.activeElement.blur && document.activeElement.blur();
   clockStart();
 }
@@ -837,6 +857,8 @@ function renderAnswer() {
       oninput: (e) => { d.note = e.target.value; } });
     note.value = d.note;
   }
+  // Rebuilding the panel would send it back to its top after every pick.
+  const scrolled = S.$answer.querySelector(".panel-body")?.scrollTop || 0;
   S.$save = button("Save", save, { primary: true, key: "Enter" });
   S.$answer.replaceChildren(
     panel({ title: "Your answer" },
@@ -853,6 +875,7 @@ function renderAnswer() {
         S.$save),
       h("p", { class: "hint" }, "In a text box, ⌘⏎ saves and Esc leaves the box.")));
   S.$answer.querySelectorAll("textarea[data-fit]").forEach(fit);
+  S.$answer.querySelector(".panel-body").scrollTop = scrolled;
   updateSave();
 }
 
@@ -898,6 +921,7 @@ async function save() {
     S.saving = false;
     S.error = err;
     renderAnswer();
+    S.$answer.querySelector(".error").scrollIntoView({ block: "nearest" });
     return;
   }
   S.saving = false;
@@ -976,17 +1000,19 @@ function yours(r) {
     r.note && [h("dt", {}, "note"), h("dd", {}, r.note)]);
 }
 
-function judgeFields(judge, done) {
+function judgeFields(r, done) {
+  const { judge, judge_choices: same } = r;
   const compare = done.compare;
   if (!judge) return h("p", { class: "lo" }, "No judge answer for this item.");
-  return h("dl", { class: "fields" }, Object.entries(judge).map(([k, v]) => {
-    const c = compare.find((x) => x.judge_field === k);
-    const f = c && S.card.followups.find((x) => x.key === c.followup);
-    const text = f && f.kind === "single" && typeof v === "string" ? followupText(f, v)
-      : typeof v === "string" ? v : JSON.stringify(v);
-    const same = k === done.judge_field && done.judge_map[typeof v === "string" ? v : JSON.stringify(v)];
-    return [h("dt", {}, words(k)), h("dd", {}, same && same.length ? `${text} (same as ${same.map(choiceLabel).join(" or ")})` : text)];
-  }));
+  return h("dl", { class: "fields" },
+    same.length > 0 && [h("dt", {}, "answer"), h("dd", {}, same.map(choiceLabel).join(" or "))],
+    Object.entries(judge).map(([k, v]) => {
+      const c = compare.find((x) => x.judge_field === k);
+      const f = c && S.card.followups.find((x) => x.key === c.followup);
+      const text = f && f.kind === "single" && typeof v === "string" ? followupText(f, v)
+        : typeof v === "string" ? v : JSON.stringify(v);
+      return [h("dt", {}, words(k)), h("dd", {}, text)];
+    }));
 }
 
 function resultPanel(r, title, done) {
@@ -994,7 +1020,7 @@ function resultPanel(r, title, done) {
     done.has_judge
       ? h("div", { class: "versus" },
         h("div", {}, h("h3", {}, "YOU"), yours(r)),
-        h("div", {}, h("h3", {}, "JUDGE"), judgeFields(r.judge, done)))
+        h("div", {}, h("h3", {}, "JUDGE"), judgeFields(r, done)))
       : yours(r),
     foldPanel({ title: "The item" }, r.display.map(renderBlock)));
 }

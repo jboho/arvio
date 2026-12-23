@@ -157,8 +157,10 @@ class Labels:
     current: dict[str, dict] = field(default_factory=dict)
     revealed: set[str] = field(default_factory=set)
     older: set[str] = field(default_factory=set)
-    seconds: list[float] = field(default_factory=list)
-    last_at: str = ""
+    # Both hold the row's trimmed name, over every card version: rows under an
+    # older card can carry another person's name.
+    seconds: list[tuple[str, float]] = field(default_factory=list)
+    last_at: dict[str, str] = field(default_factory=dict)
     # Trimmed names on label rows under the current card. A row with no labeler
     # key or a blank one (hand-written, or no login name found) names no one.
     labelers: set[str] = field(default_factory=set)
@@ -187,17 +189,27 @@ class Task:
             self.labels.revealed
         )
 
-    def pace(self) -> float:
-        """Seconds per item: the median of recent labels once there are enough."""
-        recent = self.labels.seconds[-PACE_WINDOW:]
+    def recent_seconds(self, labeler: str) -> list[float]:
+        """This person's latest times. A row with no name counts as theirs."""
+        mine = [s for name, s in self.labels.seconds if name in ("", labeler)]
+        return mine[-PACE_WINDOW:]
+
+    def last_at(self, labeler: str) -> str:
+        """This person's latest label date. A row with no name counts as theirs."""
+        return max(self.labels.last_at.get(name, "") for name in ("", labeler))
+
+    def pace(self, labeler: str) -> float:
+        """Seconds per item: the median of this person's recent labels once
+        there are enough."""
+        recent = self.recent_seconds(labeler)
         if len(recent) >= PACE_MIN_LABELS:
             return statistics.median(recent)
         return self.card.seconds_per_item
 
-    def summary(self) -> dict:
+    def summary(self, labeler: str) -> dict:
         waiting = len(self.waiting())
         next_n = min(waiting, self.card.session_size)
-        minutes = math.ceil(next_n * self.pace() / 60) if next_n else 0
+        minutes = math.ceil(next_n * self.pace(labeler) / 60) if next_n else 0
         return {
             "title": self.card.title,
             "purpose": self.card.purpose,
@@ -208,7 +220,7 @@ class Task:
             "unfinished": self.unfinished(),
             "older": len(self.labels.older),
             "has_judge": self.card.agreement is not None,
-            "last_at": self.labels.last_at,
+            "last_at": self.last_at(labeler),
             "next_n": next_n,
             "next_minutes": max(minutes, 1) if next_n else 0,
         }
@@ -955,8 +967,10 @@ def read_labels(
                 if r["task_version"] == card.version and name:
                     labels.labelers.add(name)
                 if "seconds" in r:
-                    labels.seconds.append(float(r["seconds"]))
-                labels.last_at = max(labels.last_at, r.get("labeled_at", ""))
+                    labels.seconds.append((name, float(r["seconds"])))
+                labels.last_at[name] = max(
+                    labels.last_at.get(name, ""), r.get("labeled_at", "")
+                )
                 if r["task_version"] != card.version:
                     older.add(item_id)
                     if item_id not in items:

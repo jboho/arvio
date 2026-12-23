@@ -44,7 +44,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         )
         _print_guide()
         return 1
-    s = task.summary()
+    s = task.summary(server.labeler_name())
     print(
         f"ok: {s['items']} items, {s['labeled']} labeled, "
         f"card version {task.card.version}"
@@ -152,7 +152,7 @@ def cmd_status(args: argparse.Namespace) -> int:
             print(f"{entry['dir']}\n  can't open: {first.message if first else '?'}")
             print(f"  see: arvio check {entry['dir']}\n")
             continue
-        s = task.summary()
+        s = task.summary(server.labeler_name())
         line = f"  waiting {s['waiting']}, labeled {s['labeled']}"
         if s["labeled"] and s["has_judge"]:
             line += f" (judge shown for {s['revealed']})"

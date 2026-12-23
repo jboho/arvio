@@ -33,7 +33,6 @@ from arvio.report import outcome
 from arvio.task import (
     BLOCK_SCHEMAS,
     LABELS_FILE,
-    PACE_WINDOW,
     SECONDS,
     Card,
     Item,
@@ -254,7 +253,7 @@ class App:
                     # The page reads this to hide Archive.
                     view["unfinished"] = task.unfinished()
                 else:
-                    view.update(task.summary())
+                    view.update(task.summary(self.labeler))
             tasks.append(view)
         return {"tasks": tasks, "labeler": self.labeler}
 
@@ -319,7 +318,11 @@ class App:
 
     def task(self, tid: str) -> dict:
         task = self._task(tid)
-        return {"id": tid, "card": card_view(task.card), "summary": task.summary()}
+        return {
+            "id": tid,
+            "card": card_view(task.card),
+            "summary": task.summary(self.labeler),
+        }
 
     def archive(self, tid: str, body: dict) -> dict:
         _no_unknown_keys(body, {"archived"})
@@ -369,7 +372,7 @@ class App:
             "items": [item_view(i) for i in chosen],
             "waiting": len(waiting),
             "seconds_per_item": task.card.seconds_per_item,
-            "recent_seconds": task.labels.seconds[-PACE_WINDOW:],
+            "recent_seconds": task.recent_seconds(self.labeler),
         }
 
     def label(self, tid: str, body: dict) -> dict:
@@ -462,6 +465,7 @@ class App:
                     "followups": label.get("followups", {}),
                     "note": label.get("note", ""),
                     "judge": item.judge,
+                    "judge_choices": _judge_choices(card, item.judge),
                     "agrees": outcome(card, label["answer"], item.judge),
                 }
             )
@@ -473,16 +477,17 @@ class App:
                 {"followup": f, "judge_field": j}
                 for f, j in (card.agreement.compare if card.agreement else ())
             ],
-            "judge_map": (
-                {k: list(v) for k, v in card.agreement.map.items()}
-                if card.agreement
-                else {}
-            ),
             "revealed": len(results),
             "compared": len(compared),
             "agreed": sum(1 for r in compared if r["agrees"]),
             "items": results,
         }
+
+
+def _judge_choices(card: Card, judge: dict | None) -> list[str]:
+    """The choices that agree with the judge's answer, in the map's order."""
+    a = card.agreement
+    return list(a.map.get(a.judge_class(judge), ())) if a else []
 
 
 def _no_unknown_keys(body: dict, allowed: set[str]) -> None:
