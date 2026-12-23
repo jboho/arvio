@@ -104,7 +104,7 @@ Move an archived task back to the active list.
 .TP
 .B arvio status \fR[\fB\-\-archived\fR]
 For each active task in the inbox, print how many items are waiting and how many are labeled.
-It also prints how many labels came from an older version of the task card, the date of the last label, and how long the next session takes.
+It also prints how many labels came from an older version of the task card, the date of your last label, and how long the next session takes.
 A task that cannot be opened is listed with its first error, and the command then exits 1.
 Archived tasks are left out and counted on the last line.
 With
@@ -322,6 +322,7 @@ The default is your login name.
 Spaces around the name are dropped, and a name of only spaces counts as not set.
 arvio reads it once, when it starts.
 The page refuses to label a folder whose labels under the current card carry another name, and refuses to label at all when it has no name for you.
+The time estimate and the date of your last label leave out labels under another name.
 .TP
 .B XDG_DATA_HOME
 Where

@@ -86,9 +86,7 @@ The inbox and the imported tasks live in `~/.arvio`. The page has an Active and 
 - Windows isn't supported: arvio locks files with `fcntl`, which Windows doesn't have.
 - One person per task folder. The page refuses to label a folder that holds another name's labels under the current card; a second person labels a copy (`arvio add --import DIR --name NEW_NAME`). arvio can't compare two people's labels yet.
 - Markdown renders only in a `markdown` block. A `text` block, which is what existing exporters write, shows it raw.
-- On a phone, reaching the choices takes a long scroll and the header is cut off.
 - The time estimate uses the card's `seconds_per_item` until you have labeled 3 items in that task.
-- The results show the judge's answer in the judge's own words, with the choice it maps to in brackets, such as "supported (same as Matches)", rather than as one of your choices.
 
 ## License
 

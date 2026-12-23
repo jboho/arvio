@@ -41,7 +41,7 @@ def test_example_task_is_clean(task_dir):
     assert problems == []
     assert len(task.items) == 12
     assert [c.key for c in task.card.choices] == ["match", "mismatch", "cant_tell"]
-    assert task.summary()["next_n"] == 10
+    assert task.summary("alice")["next_n"] == 10
 
 
 @pytest.mark.parametrize(
@@ -285,8 +285,9 @@ def test_latest_label_wins(task_dir):
     task = load_task(task_dir)
     assert task.labels.current[a]["answer"] == "mismatch"
     assert len(task.waiting()) == 10
-    assert task.labels.seconds == [10, 20, 30]
-    assert task.pace() == 20
+    # Rows with no name count for whoever is labeling.
+    assert task.recent_seconds("alice") == [10, 20, 30]
+    assert task.pace("alice") == 20
 
 
 def test_reveal_locks_the_label(task_dir):
@@ -301,7 +302,7 @@ def test_reveal_locks_the_label(task_dir):
     assert any(":3: warning: " in w and "after its reveal" in w for w in found)
     task = load_task(task_dir)
     assert task.labels.current[a]["answer"] == "match"
-    assert task.summary()["revealed"] == 1
+    assert task.summary("alice")["revealed"] == 1
 
 
 def test_reveal_before_a_label_locks_nothing(task_dir):
@@ -315,7 +316,7 @@ def test_reveal_before_a_label_locks_nothing(task_dir):
     assert task.labels.current[a]["answer"] == "cant_tell"
     assert task.labels.revealed == set()
     assert a not in [i.id for i in task.waiting()]
-    assert task.summary()["revealed"] == 0
+    assert task.summary("alice")["revealed"] == 0
 
 
 def test_reveal_under_an_older_card_does_not_lock(task_dir):
@@ -674,3 +675,27 @@ def test_one_name_gives_no_warning(task_dir):
         [label(task, a, labeler="alice"), label(task, b, labeler="alice")],
     )
     assert warnings(task_dir) == []
+
+
+def test_pace_and_last_date_leave_out_other_names(task_dir):
+    task = load_task(task_dir)
+    a = task.items[0].id
+
+    def row(name, seconds, day, **extra):
+        at = f"2026-12-{day}T09:00:00Z"
+        return label(task, a, labeler=name, seconds=seconds, labeled_at=at, **extra)
+
+    old = {"task_version": "000000000000"}
+    write_lines(
+        task_dir / "labels.jsonl",
+        [row("bob", 10, "01", **old), row("", 20, "02", **old)]
+        + [row("alice", 600, "20", **old)] * 25
+        # Out of date order: the last date is the latest one, not the last row's.
+        + [row(" bob ", 30, "03"), row("bob", 40, "02")],
+    )
+    task = load_task(task_dir)
+    assert task.recent_seconds("bob") == [10, 20, 30, 40]
+    assert task.pace("bob") == 25
+    assert task.last_at("bob") == "2026-12-03T09:00:00Z"
+    assert task.last_at("carol") == "2026-12-02T09:00:00Z"
+    assert task.pace("carol") == task.card.seconds_per_item

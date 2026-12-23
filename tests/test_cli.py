@@ -493,3 +493,30 @@ def test_the_guide_link_points_at_the_guide_and_its_troubleshooting():
     assert f'const GUIDE = "{GUIDE_URL}";' in page
     assert '"#if-something-goes-wrong"' in page
     assert len(re.findall(r"^### Step \d", guide, re.M)) <= 5
+
+
+def test_status_counts_only_your_own_pace_and_last_label(task_dir, capsys, monkeypatch):
+    task = load_task(task_dir)
+
+    def row(name, seconds, day):
+        return {
+            "kind": "label",
+            "item_id": task.items[0].id,
+            "task_version": "000000000000",
+            "answer": "match",
+            "seconds": seconds,
+            "labeled_at": f"2026-12-{day}T09:00:00Z",
+            "labeler": name,
+        }
+
+    write_lines(
+        task_dir / "labels.jsonl",
+        [row("bob", 12, "01")] * 3 + [row("alice", 600, "20")] * 3,
+    )
+    assert main(["add", str(task_dir)]) == 0
+    capsys.readouterr()
+    monkeypatch.setenv("ARVIO_LABELER", "bob")
+    assert main(["status"]) == 0
+    out = capsys.readouterr().out
+    assert "last label 2026-12-01" in out
+    assert "10 items, about 2 min" in out

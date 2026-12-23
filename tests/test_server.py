@@ -150,14 +150,108 @@ def test_page_carries_a_fresh_nonce_and_strict_csp(client):
     assert second != csp
 
 
-def test_text_boxes_use_16px_text_on_a_phone(client):
+def test_a_narrow_screen_gets_one_column_and_16px_text_boxes(client):
     _, _, body = client.raw("GET", "/", token=False)
     page = body.decode()
     start = page.find("@media (max-width: 860px) {")
     block = page[start : page.find("\n}\n", start)]
+    assert ".work { grid-template-columns: 1fr; }" in block
+    assert ".side { position: static; max-height: none; }" in block
     assert re.search(r"textarea[^{}]*\{[^}]*font-size:\s*16px", block)
     assert re.search(r'input\[type="text"\][^{}]*\{[^}]*font-size:\s*16px', block)
     assert "--t-body: 13px;" in page
+
+
+PHONE = "@media (max-width: 860px) and (min-height: 501px) {"
+
+
+def phone_rules(client):
+    """{selector: declarations} in the page's phone block, comments removed. A phone
+    held sideways is under 501 px high and stays out of it."""
+    _, _, body = client.raw("GET", "/", token=False)
+    page = body.decode()
+    start = page.index(PHONE)
+    block = page[page.index("{", start) + 1 : page.index("\n}\n", start)]
+    block = re.sub(r"/\*.*?\*/", "", block, flags=re.S)
+    return {
+        sel.strip(): body for sel, body in re.findall(r"([^{}]+)\{([^{}]*)\}", block)
+    }
+
+
+def test_the_header_gives_the_title_its_own_row_on_a_phone(client):
+    rules = phone_rules(client)
+    assert "flex-wrap: wrap" in rules[".bar"] and "height: auto" in rules[".bar"]
+    assert "flex: 0 0 100%" in rules[".crumb"] and "order: 1" in rules[".crumb"]
+    assert "display: none" in rules[".crumb:empty"]
+    assert "display: none" in rules[".bar .grow"]
+    # The brand shrinks and grows, so progress and the theme button keep row one.
+    assert "flex: 1 1 9px" in rules[".brand"] and "min-width: 0" in rules[".brand"]
+    assert "overflow: hidden" in rules[".brand"]
+
+
+def test_the_question_and_answer_stay_on_screen_on_a_phone(client):
+    rules = phone_rules(client)
+    side = rules[".side"]
+    assert "position: fixed" in side and "inset: auto 0 0" in side
+    height = re.search(r"max-height: (\d+dvh)", side)[1]
+    # What .side covers is no reading space: without these, Space skips lines and
+    # the item's last lines stay behind the answer.
+    padding = rules["html:has(.side)"]
+    top = re.search(rf"scroll-padding: (\d+px) 0 {height}", padding)[1]
+    # Focusing the theme button would scroll the page by that top padding.
+    assert f"scroll-margin-top: -{top}" in rules[".bar .ctrl"]
+    assert f"padding-bottom: calc({height} - 36px)" in rules[".work"]
+    # A long question scrolls in its own part and leaves room for the choices.
+    assert "max-height: 20dvh" in rules[".side .qpanel"]
+    question = rules[".side .qpanel .panel-body"]
+    assert "min-height: 0" in question and "overflow-y: auto" in question
+    assert "no-repeat local" in question and "no-repeat scroll" in question
+    assert "display: none" in rules[".side .panel-head"]
+
+
+def test_a_highlight_behind_the_answer_on_a_phone_counts_as_off_screen(client):
+    _, _, body = client.raw("GET", "/", token=False)
+    page = body.decode()
+    show = page[page.find("function showItem(") : page.find("function updateProgress")]
+    assert 'const covered = getComputedStyle(side).position === "fixed";' in show
+    assert (
+        "const floor = covered ? side.getBoundingClientRect().top : window.innerHeight;"
+    ) in show
+    # Centering uses the scroll padding, not the panel's real height.
+    assert (
+        "const room = window.innerHeight - parseFloat(pad.scrollPaddingTop)"
+        " - parseFloat(pad.scrollPaddingBottom);"
+    ) in show
+    assert (
+        "const tall = covered && mark && mark.getBoundingClientRect().height > room;"
+    ) in show
+
+
+def test_an_edit_box_that_grows_keeps_the_panels_scroll(client):
+    _, _, body = client.raw("GET", "/", token=False)
+    page = body.decode()
+    fit = page[page.index("function fit(") : page.index("function pick(")]
+    assert 'const body = box.closest(".panel-body");' in fit
+    assert (
+        fit.index("const scrolled = body.scrollTop;")
+        < fit.index('box.style.height = "auto";')
+        < fit.index("body.scrollTop = scrolled;")
+    )
+
+
+def test_the_answer_panel_keeps_its_scroll_and_shows_a_save_error(client):
+    _, _, body = client.raw("GET", "/", token=False)
+    page = body.decode()
+    render = page[
+        page.find("function renderAnswer(") : page.find("function updateSave(")
+    ]
+    assert (
+        render.index("?.scrollTop || 0")
+        < render.index("S.$answer.replaceChildren(")
+        < render.index('.querySelector(".panel-body").scrollTop = scrolled;')
+    )
+    save = page[page.find("async function save(") : page.find("function back(")]
+    assert '.querySelector(".error").scrollIntoView(' in save
 
 
 def test_item_page_brings_the_first_highlight_into_view(client):
@@ -169,8 +263,8 @@ def test_item_page_brings_the_first_highlight_into_view(client):
     # with no highlight, does not pass.
     find = 'const mark = $app.querySelector(".content mark");'
     scroll = (
-        "if (mark && mark.getBoundingClientRect().bottom > window.innerHeight)"
-        ' mark.scrollIntoView({ block: "center" });'
+        "if (mark && mark.getBoundingClientRect().bottom > floor)"
+        ' mark.scrollIntoView({ block: tall ? "start" : "center" });'
     )
     top = show.find("window.scrollTo(0, 0);")
     assert -1 < top < show.find(find) < show.find(scroll)
@@ -580,7 +674,6 @@ def test_finish_counts_agreement_and_reveals_stranded_labels(client, folder):
     )
     assert done["has_judge"] is True and done["judge_field"] == "verdict"
     assert done["compare"] == [{"followup": "why", "judge_field": "reason"}]
-    assert done["judge_map"] == {"supported": ["match"], "unsupported": ["mismatch"]}
     assert done["revealed"] == 3
     assert (done["compared"], done["agreed"]) == (2, 1)
     by_id = {r["id"]: r for r in done["items"]}
@@ -588,6 +681,8 @@ def test_finish_counts_agreement_and_reveals_stranded_labels(client, folder):
     assert by_id[agree["id"]]["agrees"] is True
     assert by_id[disagree["id"]]["agrees"] is False
     assert by_id[disagree["id"]]["judge"] == judge[disagree["id"]]
+    for r in done["items"]:
+        assert r["judge_choices"] == [agreeing_answer(judge[r["id"]])]
     assert [r["id"] for r in done["items"]][:2] == [agree["id"], disagree["id"]]
 
     task = load_task(folder)
@@ -598,6 +693,102 @@ def test_finish_counts_agreement_and_reveals_stranded_labels(client, folder):
     assert again["revealed"] == 0
     lines = (folder / "labels.jsonl").read_text(encoding="utf-8").splitlines()
     assert sum(1 for line in lines if '"kind": "reveal"' in line) == 1
+
+
+def finish_all_as(client, folder, answer):
+    """Label the first session with one answer; returns (session, finish by id)."""
+    s = start(client, folder)
+    for item in s["items"]:
+        client.ok("POST", f"/tasks/{tid(folder)}/labels", label_body(s, item, answer))
+    done = client.ok("POST", f"/tasks/{tid(folder)}/finish", {"session": s["session"]})
+    return s, {r["id"]: r for r in done["items"]}
+
+
+def replace_in_card(folder, old, new):
+    card = folder / "task.toml"
+    text = card.read_text(encoding="utf-8")
+    assert old in text, old
+    card.write_text(text.replace(old, new, 1), encoding="utf-8")
+
+
+def test_judge_choices_lists_every_choice_for_the_judges_value(client, folder):
+    rows = read_items(folder)
+    for n, row in enumerate(rows):
+        row["judge"]["verdict"] = n % 2 == 0
+    rows[0]["judge"] = None
+    write_lines(folder / "items.jsonl", rows)
+    # "match" is in no list, and the map's order is not the card's.
+    replace_in_card(
+        folder,
+        'map = { supported = ["match"], unsupported = ["mismatch"] }',
+        "map = { true = [], false = [] }",
+    )
+    replace_in_card(folder, "true = []", 'true = ["partly"]')
+    replace_in_card(folder, "false = []", 'false = ["wrong", "mismatch"]')
+    replace_in_card(
+        folder,
+        "[[followups]]",
+        """[[choices]]
+key = "wrong"
+hotkey = "w"
+label = "Wrong"
+meaning = "Made up for this test."
+
+[[choices]]
+key = "partly"
+hotkey = "p"
+label = "Partly"
+meaning = "Made up for this test."
+
+[[followups]]""",
+    )
+    _, results = finish_all_as(client, folder, "match")
+    judge = judge_of(folder)
+    seen = []
+    for item_id, r in results.items():
+        if judge[item_id] is None:
+            assert r["judge_choices"] == [] and r["agrees"] is None
+            seen.append("none")
+            continue
+        verdict = judge[item_id]["verdict"]
+        want = ["partly"] if verdict else ["wrong", "mismatch"]
+        assert r["judge_choices"] == want
+        # A labeled choice in no list still counts as disagreeing.
+        assert r["agrees"] is False
+        seen.append(verdict)
+    assert True in seen and False in seen
+
+
+def test_judge_choices_is_empty_without_an_agreement(client, folder):
+    card = folder / "task.toml"
+    text = card.read_text(encoding="utf-8")
+    card.write_text(text[: text.index("[agreement]")], encoding="utf-8")
+    _, results = finish_all_as(client, folder, "match")
+    assert results and all(r["judge_choices"] == [] for r in results.values())
+
+
+def test_judge_choices_stays_out_of_the_session(client, folder):
+    s = start(client, folder)
+    assert "judge_choices" not in json.dumps(s)
+    card = client.ok("GET", f"/tasks/{tid(folder)}")
+    assert "judge_choices" not in json.dumps(card)
+
+
+def test_the_results_show_the_judges_answer_as_a_choice(client):
+    _, _, body = client.raw("GET", "/", token=False)
+    page = body.decode()
+    start_ = page.find("function judgeFields(")
+    fields = page[start_ : page.find("function resultPanel(", start_)]
+    assert "judge_choices" in fields
+    assert re.search(
+        r'same\.length > 0 && \[h\("dt", \{\}, "answer"\), '
+        r'h\("dd", \{\}, same\.map\(choiceLabel\)\.join\(" or "\)\)\]',
+        fields,
+    )
+    assert fields.index('"answer"') < fields.index("Object.entries(judge)")
+    assert "(same as" not in page and "judge_map" not in page
+    # A judge field that is itself called "answer" would make a second such row.
+    assert 'same.length && words(k) === "answer" ? "raw answer" : words(k)' in fields
 
 
 def test_finish_with_nothing_labeled_writes_nothing(client, folder):
@@ -927,6 +1118,32 @@ def test_a_name_still_labels_and_finishes_when_the_log_does_not_block(
     done = client.ok("POST", f"/tasks/{tid(folder)}/finish", {"session": s["session"]})
     assert done["revealed"] == revealed
     assert json.loads(log_lines(folder)[-1])["kind"] == "reveal"
+
+
+def test_the_inbox_and_session_ignore_another_names_pace_and_date(client, folder):
+    alice_under_an_older_card(folder)
+    rows = [json.loads(line) for line in log_lines(folder)]
+    old = rows[0]["task_version"]
+    rows = [
+        {**rows[0], "seconds": 600.0, "labeled_at": "2026-12-20T09:00:00Z"}
+        for _ in range(4)
+    ]
+    rows += [
+        {
+            **rows[0],
+            "labeler": " tester ",
+            "seconds": seconds,
+            "labeled_at": "2026-12-01T09:00:00Z",
+        }
+        for seconds in (6.0, 12.0, 18.0)
+    ]
+    write_lines(folder / "labels.jsonl", rows)
+    assert load_task(folder).card.version != old
+    [t] = client.ok("GET", "/inbox")["tasks"]
+    assert t["last_at"] == "2026-12-01T09:00:00Z"
+    assert (t["next_n"], t["next_minutes"]) == (10, 2)
+    assert client.ok("GET", f"/tasks/{tid(folder)}")["summary"]["next_minutes"] == 2
+    assert start(client, folder)["recent_seconds"] == [6.0, 12.0, 18.0]
 
 
 def test_a_blank_name_cannot_label(folder):

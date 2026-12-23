@@ -278,6 +278,38 @@ textarea:focus, input[type="text"]:focus { outline: none; border-color: var(--k-
   /* Safari zooms in on any text box under 16 px, so keep boxes at 16 px on phones. */
   textarea, input[type="text"] { font-size: 16px; }
 }
+/* A phone held sideways is too short to share between the item and the answer,
+   so it keeps the plain column above. */
+@media (max-width: 860px) and (min-height: 501px) {
+  /* The title gets a row of its own; on the inbox it is empty and takes none.
+     The brand gives up its room first, so the theme button stays on row one. */
+  .bar { flex-wrap: wrap; gap: 4px 10px; height: auto; min-height: var(--bar-h); padding: 8px 16px; }
+  .brand { flex: 1 1 9px; min-width: 0; overflow: hidden; }
+  .bar .grow { display: none; }
+  .crumb { order: 1; flex: 0 0 100%; }
+  .crumb:empty { display: none; }
+  /* The question and the answer stay at the bottom of the screen; the answer
+     panel's body scrolls. The scroll padding tells the browser what the header
+     and .side cover: without it, Space skips lines that were never on screen. */
+  html:has(.side) { scroll-padding: 76px 0 60dvh; }
+  /* The header never moves, so focusing its button must not scroll the page. */
+  .bar .ctrl { scroll-margin-top: -76px; }
+  .work { padding-bottom: calc(60dvh - 36px); }
+  .side { position: fixed; inset: auto 0 0; z-index: 4; gap: 0; max-height: 60dvh; padding: 10px 16px 0; background: var(--k-stage); border-top: 1px solid var(--k-hair); }
+  .side .panel-head { display: none; }
+  .side .qpanel { max-height: 20dvh; border: 0; border-radius: 0; background: none; }
+  /* A long question scrolls. The shade at the bottom shows there is more; the first
+     layer moves with the text and covers it at the end. */
+  .side .qpanel .panel-body {
+    min-height: 0; overflow-y: auto; padding: 0 0 8px;
+    background:
+      linear-gradient(var(--k-stage), var(--k-stage)) bottom / 100% 16px no-repeat local,
+      linear-gradient(transparent, color-mix(in srgb, var(--k-lo) 40%, transparent)) bottom / 100% 16px no-repeat scroll;
+  }
+  .side .question { font-size: var(--t-body); line-height: 1.4; }
+  .answer { gap: 0; }
+  .answer > .dock { border-top: 0; }
+}
 </style>
 </head>
 <body>
@@ -762,7 +794,16 @@ function showItem() {
   window.scrollTo(0, 0);
   const mark = $app.querySelector(".content mark");
   // On a long item the first highlight can start below the screen; scroll only then.
-  if (mark && mark.getBoundingClientRect().bottom > window.innerHeight) mark.scrollIntoView({ block: "center" });
+  // On a phone .side covers the bottom. Centering happens inside the scroll padding,
+  // so a highlight taller than that starts at the top, or its first lines would end
+  // up under the header.
+  const side = S.$answer.parentElement;
+  const covered = getComputedStyle(side).position === "fixed";
+  const floor = covered ? side.getBoundingClientRect().top : window.innerHeight;
+  const pad = getComputedStyle(root);
+  const room = window.innerHeight - parseFloat(pad.scrollPaddingTop) - parseFloat(pad.scrollPaddingBottom);
+  const tall = covered && mark && mark.getBoundingClientRect().height > room;
+  if (mark && mark.getBoundingClientRect().bottom > floor) mark.scrollIntoView({ block: tall ? "start" : "center" });
   document.activeElement && document.activeElement.blur && document.activeElement.blur();
   clockStart();
 }
@@ -785,9 +826,13 @@ function choose(key) {
 }
 
 // Grows an edit box to fit its text, so a prefilled answer shows whole.
+// Measuring shrinks the box for a moment, which can move the panel's scroll.
 function fit(box) {
+  const body = box.closest(".panel-body");
+  const scrolled = body.scrollTop;
   box.style.height = "auto";
   box.style.height = `${box.scrollHeight + 2}px`;
+  body.scrollTop = scrolled;
 }
 
 function pick(f, key) {
@@ -837,6 +882,8 @@ function renderAnswer() {
       oninput: (e) => { d.note = e.target.value; } });
     note.value = d.note;
   }
+  // Rebuilding the panel would send it back to its top after every pick.
+  const scrolled = S.$answer.querySelector(".panel-body")?.scrollTop || 0;
   S.$save = button("Save", save, { primary: true, key: "Enter" });
   S.$answer.replaceChildren(
     panel({ title: "Your answer" },
@@ -853,6 +900,7 @@ function renderAnswer() {
         S.$save),
       h("p", { class: "hint" }, "In a text box, ⌘⏎ saves and Esc leaves the box.")));
   S.$answer.querySelectorAll("textarea[data-fit]").forEach(fit);
+  S.$answer.querySelector(".panel-body").scrollTop = scrolled;
   updateSave();
 }
 
@@ -898,6 +946,7 @@ async function save() {
     S.saving = false;
     S.error = err;
     renderAnswer();
+    S.$answer.querySelector(".error").scrollIntoView({ block: "nearest" });
     return;
   }
   S.saving = false;
@@ -976,17 +1025,19 @@ function yours(r) {
     r.note && [h("dt", {}, "note"), h("dd", {}, r.note)]);
 }
 
-function judgeFields(judge, done) {
+function judgeFields(r, done) {
+  const { judge, judge_choices: same } = r;
   const compare = done.compare;
   if (!judge) return h("p", { class: "lo" }, "No judge answer for this item.");
-  return h("dl", { class: "fields" }, Object.entries(judge).map(([k, v]) => {
-    const c = compare.find((x) => x.judge_field === k);
-    const f = c && S.card.followups.find((x) => x.key === c.followup);
-    const text = f && f.kind === "single" && typeof v === "string" ? followupText(f, v)
-      : typeof v === "string" ? v : JSON.stringify(v);
-    const same = k === done.judge_field && done.judge_map[typeof v === "string" ? v : JSON.stringify(v)];
-    return [h("dt", {}, words(k)), h("dd", {}, same && same.length ? `${text} (same as ${same.map(choiceLabel).join(" or ")})` : text)];
-  }));
+  return h("dl", { class: "fields" },
+    same.length > 0 && [h("dt", {}, "answer"), h("dd", {}, same.map(choiceLabel).join(" or "))],
+    Object.entries(judge).map(([k, v]) => {
+      const c = compare.find((x) => x.judge_field === k);
+      const f = c && S.card.followups.find((x) => x.key === c.followup);
+      const text = f && f.kind === "single" && typeof v === "string" ? followupText(f, v)
+        : typeof v === "string" ? v : JSON.stringify(v);
+      return [h("dt", {}, same.length && words(k) === "answer" ? "raw answer" : words(k)), h("dd", {}, text)];
+    }));
 }
 
 function resultPanel(r, title, done) {
@@ -994,7 +1045,7 @@ function resultPanel(r, title, done) {
     done.has_judge
       ? h("div", { class: "versus" },
         h("div", {}, h("h3", {}, "YOU"), yours(r)),
-        h("div", {}, h("h3", {}, "JUDGE"), judgeFields(r.judge, done)))
+        h("div", {}, h("h3", {}, "JUDGE"), judgeFields(r, done)))
       : yours(r),
     foldPanel({ title: "The item" }, r.display.map(renderBlock)));
 }
