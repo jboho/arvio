@@ -298,7 +298,14 @@ textarea:focus, input[type="text"]:focus { outline: none; border-color: var(--k-
   .side { position: fixed; inset: auto 0 0; z-index: 4; gap: 0; max-height: 60dvh; padding: 10px 16px 0; background: var(--k-stage); border-top: 1px solid var(--k-hair); }
   .side .panel-head { display: none; }
   .side .qpanel { max-height: 20dvh; border: 0; border-radius: 0; background: none; }
-  .side .qpanel .panel-body { min-height: 0; overflow-y: auto; padding: 0 0 8px; }
+  /* A long question scrolls. The shade at the bottom shows there is more; the first
+     layer moves with the text and covers it at the end. */
+  .side .qpanel .panel-body {
+    min-height: 0; overflow-y: auto; padding: 0 0 8px;
+    background:
+      linear-gradient(var(--k-stage), var(--k-stage)) bottom / 100% 16px no-repeat local,
+      linear-gradient(transparent, color-mix(in srgb, var(--k-lo) 40%, transparent)) bottom / 100% 16px no-repeat scroll;
+  }
   .side .question { font-size: var(--t-body); line-height: 1.4; }
   .answer { gap: 0; }
   .answer > .dock { border-top: 0; }
@@ -787,12 +794,15 @@ function showItem() {
   window.scrollTo(0, 0);
   const mark = $app.querySelector(".content mark");
   // On a long item the first highlight can start below the screen; scroll only then.
-  // On a phone .side covers the bottom, and a highlight taller than what is left
-  // starts at the top, or centering would put its first lines under the header.
+  // On a phone .side covers the bottom. Centering happens inside the scroll padding,
+  // so a highlight taller than that starts at the top, or its first lines would end
+  // up under the header.
   const side = S.$answer.parentElement;
   const covered = getComputedStyle(side).position === "fixed";
   const floor = covered ? side.getBoundingClientRect().top : window.innerHeight;
-  const tall = covered && mark && mark.getBoundingClientRect().height > floor - $app.getBoundingClientRect().top;
+  const pad = getComputedStyle(root);
+  const room = window.innerHeight - parseFloat(pad.scrollPaddingTop) - parseFloat(pad.scrollPaddingBottom);
+  const tall = covered && mark && mark.getBoundingClientRect().height > room;
   if (mark && mark.getBoundingClientRect().bottom > floor) mark.scrollIntoView({ block: tall ? "start" : "center" });
   document.activeElement && document.activeElement.blur && document.activeElement.blur();
   clockStart();

@@ -150,11 +150,13 @@ def test_page_carries_a_fresh_nonce_and_strict_csp(client):
     assert second != csp
 
 
-def test_text_boxes_use_16px_text_on_a_phone(client):
+def test_a_narrow_screen_gets_one_column_and_16px_text_boxes(client):
     _, _, body = client.raw("GET", "/", token=False)
     page = body.decode()
     start = page.find("@media (max-width: 860px) {")
     block = page[start : page.find("\n}\n", start)]
+    assert ".work { grid-template-columns: 1fr; }" in block
+    assert ".side { position: static; max-height: none; }" in block
     assert re.search(r"textarea[^{}]*\{[^}]*font-size:\s*16px", block)
     assert re.search(r'input\[type="text"\][^{}]*\{[^}]*font-size:\s*16px', block)
     assert "--t-body: 13px;" in page
@@ -184,6 +186,7 @@ def test_the_header_gives_the_title_its_own_row_on_a_phone(client):
     assert "display: none" in rules[".bar .grow"]
     # The brand shrinks and grows, so progress and the theme button keep row one.
     assert "flex: 1 1 9px" in rules[".brand"] and "min-width: 0" in rules[".brand"]
+    assert "overflow: hidden" in rules[".brand"]
 
 
 def test_the_question_and_answer_stay_on_screen_on_a_phone(client):
@@ -197,7 +200,13 @@ def test_the_question_and_answer_stay_on_screen_on_a_phone(client):
     top = re.search(rf"scroll-padding: (\d+px) 0 {height}", padding)[1]
     # Focusing the theme button would scroll the page by that top padding.
     assert f"scroll-margin-top: -{top}" in rules[".bar .ctrl"]
-    assert f"padding-bottom: calc({height}" in rules[".work"]
+    assert f"padding-bottom: calc({height} - 36px)" in rules[".work"]
+    # A long question scrolls in its own part and leaves room for the choices.
+    assert "max-height: 20dvh" in rules[".side .qpanel"]
+    question = rules[".side .qpanel .panel-body"]
+    assert "min-height: 0" in question and "overflow-y: auto" in question
+    assert "no-repeat local" in question and "no-repeat scroll" in question
+    assert "display: none" in rules[".side .panel-head"]
 
 
 def test_a_highlight_behind_the_answer_on_a_phone_counts_as_off_screen(client):
@@ -208,13 +217,21 @@ def test_a_highlight_behind_the_answer_on_a_phone_counts_as_off_screen(client):
     assert (
         "const floor = covered ? side.getBoundingClientRect().top : window.innerHeight;"
     ) in show
-    assert "const tall = covered && mark && " in show
+    # Centering uses the scroll padding, not the panel's real height.
+    assert (
+        "const room = window.innerHeight - parseFloat(pad.scrollPaddingTop)"
+        " - parseFloat(pad.scrollPaddingBottom);"
+    ) in show
+    assert (
+        "const tall = covered && mark && mark.getBoundingClientRect().height > room;"
+    ) in show
 
 
 def test_an_edit_box_that_grows_keeps_the_panels_scroll(client):
     _, _, body = client.raw("GET", "/", token=False)
     page = body.decode()
     fit = page[page.index("function fit(") : page.index("function pick(")]
+    assert 'const body = box.closest(".panel-body");' in fit
     assert (
         fit.index("const scrolled = body.scrollTop;")
         < fit.index('box.style.height = "auto";')
