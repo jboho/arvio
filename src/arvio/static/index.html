@@ -272,29 +272,36 @@ textarea:focus, input[type="text"]:focus { outline: none; border-color: var(--k-
 .row .id { font-family: var(--font-mono); font-size: var(--t-mini); color: var(--k-lo); }
 
 @media (max-width: 860px) {
-  /* The title gets a row of its own; on the inbox it is empty and takes none. */
-  .bar { flex-wrap: wrap; gap: 4px 10px; height: auto; min-height: var(--bar-h); padding: 8px 16px; }
-  .bar .grow { display: none; }
-  .progress { margin-left: auto; }
-  .crumb { order: 1; flex: 0 0 100%; }
-  .crumb:empty { display: none; }
-  /* The answer stays at the bottom of the screen, and its panel body scrolls.
-     .side has to step aside: a sticky box can't leave its parent, and .side
-     only starts below the item. */
-  .work { display: flex; flex-direction: column; align-items: stretch; }
-  .side { display: contents; }
-  .answer { position: sticky; bottom: 0; z-index: 4; gap: 0; max-height: 60vh; max-height: 60dvh; padding-top: 10px; background: var(--k-stage); border-top: 1px solid var(--k-hair); }
-  .answer > .dock { border-top: 0; }
-  /* Keeps what the page scrolls to above the answer. */
-  .content :is(mark, a, summary) { scroll-margin-bottom: 60vh; scroll-margin-bottom: 60dvh; }
+  .work { grid-template-columns: 1fr; }
+  .side { position: static; max-height: none; }
   .versus { grid-template-columns: 1fr; }
   /* Safari zooms in on any text box under 16 px, so keep boxes at 16 px on phones. */
   textarea, input[type="text"] { font-size: 16px; }
 }
-/* A phone held sideways is too short to share between the item and the answer. */
-@media (max-width: 860px) and (max-height: 500px) {
-  .answer { position: static; max-height: none; }
-  .content :is(mark, a, summary) { scroll-margin-bottom: 0; }
+/* A phone held sideways is too short to share between the item and the answer,
+   so it keeps the plain column above. */
+@media (max-width: 860px) and (min-height: 501px) {
+  /* The title gets a row of its own; on the inbox it is empty and takes none.
+     The brand gives up its room first, so the theme button stays on row one. */
+  .bar { flex-wrap: wrap; gap: 4px 10px; height: auto; min-height: var(--bar-h); padding: 8px 16px; }
+  .brand { flex: 1 1 9px; min-width: 0; overflow: hidden; }
+  .bar .grow { display: none; }
+  .crumb { order: 1; flex: 0 0 100%; }
+  .crumb:empty { display: none; }
+  /* The question and the answer stay at the bottom of the screen; the answer
+     panel's body scrolls. The scroll padding tells the browser what the header
+     and .side cover: without it, Space skips lines that were never on screen. */
+  html:has(.side) { scroll-padding: 76px 0 60dvh; }
+  /* The header never moves, so focusing its button must not scroll the page. */
+  .bar .ctrl { scroll-margin-top: -76px; }
+  .work { padding-bottom: calc(60dvh - 36px); }
+  .side { position: fixed; inset: auto 0 0; z-index: 4; gap: 0; max-height: 60dvh; padding: 10px 16px 0; background: var(--k-stage); border-top: 1px solid var(--k-hair); }
+  .side .panel-head { display: none; }
+  .side .qpanel { max-height: 20dvh; border: 0; border-radius: 0; background: none; }
+  .side .qpanel .panel-body { min-height: 0; overflow-y: auto; padding: 0 0 8px; }
+  .side .question { font-size: var(--t-body); line-height: 1.4; }
+  .answer { gap: 0; }
+  .answer > .dock { border-top: 0; }
 }
 </style>
 </head>
@@ -780,9 +787,13 @@ function showItem() {
   window.scrollTo(0, 0);
   const mark = $app.querySelector(".content mark");
   // On a long item the first highlight can start below the screen; scroll only then.
-  // On a phone the answer covers the bottom of the screen.
-  const floor = getComputedStyle(S.$answer).position === "sticky" ? S.$answer.getBoundingClientRect().top : window.innerHeight;
-  if (mark && mark.getBoundingClientRect().bottom > floor) mark.scrollIntoView({ block: "center" });
+  // On a phone .side covers the bottom, and a highlight taller than what is left
+  // starts at the top, or centering would put its first lines under the header.
+  const side = S.$answer.parentElement;
+  const covered = getComputedStyle(side).position === "fixed";
+  const floor = covered ? side.getBoundingClientRect().top : window.innerHeight;
+  const tall = covered && mark && mark.getBoundingClientRect().height > floor - $app.getBoundingClientRect().top;
+  if (mark && mark.getBoundingClientRect().bottom > floor) mark.scrollIntoView({ block: tall ? "start" : "center" });
   document.activeElement && document.activeElement.blur && document.activeElement.blur();
   clockStart();
 }
@@ -805,9 +816,13 @@ function choose(key) {
 }
 
 // Grows an edit box to fit its text, so a prefilled answer shows whole.
+// Measuring shrinks the box for a moment, which can move the panel's scroll.
 function fit(box) {
+  const body = box.closest(".panel-body");
+  const scrolled = body.scrollTop;
   box.style.height = "auto";
   box.style.height = `${box.scrollHeight + 2}px`;
+  body.scrollTop = scrolled;
 }
 
 function pick(f, key) {
@@ -1011,7 +1026,7 @@ function judgeFields(r, done) {
       const f = c && S.card.followups.find((x) => x.key === c.followup);
       const text = f && f.kind === "single" && typeof v === "string" ? followupText(f, v)
         : typeof v === "string" ? v : JSON.stringify(v);
-      return [h("dt", {}, words(k)), h("dd", {}, text)];
+      return [h("dt", {}, same.length && words(k) === "answer" ? "raw answer" : words(k)), h("dd", {}, text)];
     }));
 }
 

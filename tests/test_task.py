@@ -690,11 +690,12 @@ def test_pace_and_last_date_leave_out_other_names(task_dir):
         task_dir / "labels.jsonl",
         [row("bob", 10, "01", **old), row("", 20, "02", **old)]
         + [row("alice", 600, "20", **old)] * 25
-        + [row(" bob ", 30, "03")],
+        # Out of date order: the last date is the latest one, not the last row's.
+        + [row(" bob ", 30, "03"), row("bob", 40, "02")],
     )
     task = load_task(task_dir)
-    assert task.recent_seconds("bob") == [10, 20, 30]
-    assert task.pace("bob") == 20
+    assert task.recent_seconds("bob") == [10, 20, 30, 40]
+    assert task.pace("bob") == 25
     assert task.last_at("bob") == "2026-12-03T09:00:00Z"
     assert task.last_at("carol") == "2026-12-02T09:00:00Z"
     assert task.pace("carol") == task.card.seconds_per_item

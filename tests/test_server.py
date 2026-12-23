@@ -160,12 +160,16 @@ def test_text_boxes_use_16px_text_on_a_phone(client):
     assert "--t-body: 13px;" in page
 
 
+PHONE = "@media (max-width: 860px) and (min-height: 501px) {"
+
+
 def phone_rules(client):
-    """{selector: declarations} in the page's 860 px block, comments removed."""
+    """{selector: declarations} in the page's phone block, comments removed. A phone
+    held sideways is under 501 px high and stays out of it."""
     _, _, body = client.raw("GET", "/", token=False)
     page = body.decode()
-    start = page.find("@media (max-width: 860px) {")
-    block = page[page.index("{", start) + 1 : page.find("\n}\n", start)]
+    start = page.index(PHONE)
+    block = page[page.index("{", start) + 1 : page.index("\n}\n", start)]
     block = re.sub(r"/\*.*?\*/", "", block, flags=re.S)
     return {
         sel.strip(): body for sel, body in re.findall(r"([^{}]+)\{([^{}]*)\}", block)
@@ -177,29 +181,45 @@ def test_the_header_gives_the_title_its_own_row_on_a_phone(client):
     assert "flex-wrap: wrap" in rules[".bar"] and "height: auto" in rules[".bar"]
     assert "flex: 0 0 100%" in rules[".crumb"] and "order: 1" in rules[".crumb"]
     assert "display: none" in rules[".crumb:empty"]
+    assert "display: none" in rules[".bar .grow"]
+    # The brand shrinks and grows, so progress and the theme button keep row one.
+    assert "flex: 1 1 9px" in rules[".brand"] and "min-width: 0" in rules[".brand"]
 
 
-def test_the_answer_stays_on_screen_on_a_phone(client):
+def test_the_question_and_answer_stay_on_screen_on_a_phone(client):
     rules = phone_rules(client)
-    assert "display: contents" in rules[".side"]
-    assert "display: flex" in rules[".work"]
-    answer = rules[".answer"]
-    assert "position: sticky" in answer and "bottom: 0" in answer
-    assert re.search(r"max-height: \d+dvh", answer)
+    side = rules[".side"]
+    assert "position: fixed" in side and "inset: auto 0 0" in side
+    height = re.search(r"max-height: (\d+dvh)", side)[1]
+    # What .side covers is no reading space: without these, Space skips lines and
+    # the item's last lines stay behind the answer.
+    padding = rules["html:has(.side)"]
+    top = re.search(rf"scroll-padding: (\d+px) 0 {height}", padding)[1]
+    # Focusing the theme button would scroll the page by that top padding.
+    assert f"scroll-margin-top: -{top}" in rules[".bar .ctrl"]
+    assert f"padding-bottom: calc({height}" in rules[".work"]
 
 
 def test_a_highlight_behind_the_answer_on_a_phone_counts_as_off_screen(client):
     _, _, body = client.raw("GET", "/", token=False)
     page = body.decode()
     show = page[page.find("function showItem(") : page.find("function updateProgress")]
+    assert 'const covered = getComputedStyle(side).position === "fixed";' in show
     assert (
-        'const floor = getComputedStyle(S.$answer).position === "sticky"'
-        " ? S.$answer.getBoundingClientRect().top : window.innerHeight;"
+        "const floor = covered ? side.getBoundingClientRect().top : window.innerHeight;"
     ) in show
-    # Room for the answer below the highlight, or it would land behind it.
-    rule = phone_rules(client)[".content :is(mark, a, summary)"]
-    height = re.search(r"max-height: (\d+dvh)", phone_rules(client)[".answer"])[1]
-    assert f"scroll-margin-bottom: {height}" in rule
+    assert "const tall = covered && mark && " in show
+
+
+def test_an_edit_box_that_grows_keeps_the_panels_scroll(client):
+    _, _, body = client.raw("GET", "/", token=False)
+    page = body.decode()
+    fit = page[page.index("function fit(") : page.index("function pick(")]
+    assert (
+        fit.index("const scrolled = body.scrollTop;")
+        < fit.index('box.style.height = "auto";')
+        < fit.index("body.scrollTop = scrolled;")
+    )
 
 
 def test_the_answer_panel_keeps_its_scroll_and_shows_a_save_error(client):
@@ -227,7 +247,7 @@ def test_item_page_brings_the_first_highlight_into_view(client):
     find = 'const mark = $app.querySelector(".content mark");'
     scroll = (
         "if (mark && mark.getBoundingClientRect().bottom > floor)"
-        ' mark.scrollIntoView({ block: "center" });'
+        ' mark.scrollIntoView({ block: tall ? "start" : "center" });'
     )
     top = show.find("window.scrollTo(0, 0);")
     assert -1 < top < show.find(find) < show.find(scroll)
@@ -733,6 +753,8 @@ def test_judge_choices_is_empty_without_an_agreement(client, folder):
 def test_judge_choices_stays_out_of_the_session(client, folder):
     s = start(client, folder)
     assert "judge_choices" not in json.dumps(s)
+    card = client.ok("GET", f"/tasks/{tid(folder)}")
+    assert "judge_choices" not in json.dumps(card)
 
 
 def test_the_results_show_the_judges_answer_as_a_choice(client):
@@ -748,6 +770,8 @@ def test_the_results_show_the_judges_answer_as_a_choice(client):
     )
     assert fields.index('"answer"') < fields.index("Object.entries(judge)")
     assert "(same as" not in page and "judge_map" not in page
+    # A judge field that is itself called "answer" would make a second such row.
+    assert 'same.length && words(k) === "answer" ? "raw answer" : words(k)' in fields
 
 
 def test_finish_with_nothing_labeled_writes_nothing(client, folder):
